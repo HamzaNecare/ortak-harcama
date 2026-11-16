@@ -1,7 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/money.dart';
+import '../expenses/expenses_repository.dart';
 import 'group_models.dart';
 import 'groups_repository.dart';
 
@@ -29,6 +32,16 @@ class GroupDetailScreen extends ConsumerWidget {
           ),
         _ => const Center(child: CircularProgressIndicator()),
       },
+      floatingActionButton: detail.hasValue
+          ? FloatingActionButton.extended(
+              onPressed: () async {
+                final added = await context.push<bool>('/groups/$groupId/expenses/new');
+                if (added == true) ref.invalidate(groupExpensesProvider(groupId));
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('Harcama ekle'),
+            )
+          : null,
     );
   }
 }
@@ -66,15 +79,61 @@ class _DetailBody extends StatelessWidget {
         const SizedBox(height: 24),
         Text('Harcamalar', style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
-        const Card(
-          margin: EdgeInsets.zero,
-          child: ListTile(
+        _ExpensesSection(groupId: group.id),
+        const SizedBox(height: 80), // FAB için boşluk
+      ],
+    );
+  }
+}
+
+class _ExpensesSection extends ConsumerWidget {
+  const _ExpensesSection({required this.groupId});
+
+  final String groupId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final expenses = ref.watch(groupExpensesProvider(groupId));
+    return Card(
+      margin: EdgeInsets.zero,
+      child: switch (expenses) {
+        AsyncData(:final value) when value.isEmpty => const ListTile(
             leading: Icon(Icons.receipt_long_outlined),
             title: Text('Henüz harcama yok'),
-            subtitle: Text('Harcama ekleme 3. haftada geliyor.'),
+            subtitle: Text('Aşağıdaki "Harcama ekle" ile ilk harcamayı gir.'),
           ),
-        ),
-      ],
+        AsyncData(:final value) => Column(
+            children: [
+              for (final e in value)
+                ListTile(
+                  title: Text(e.title),
+                  subtitle: Text(
+                    '${e.payer.name} ödedi · '
+                    '${e.myShareKurus > 0 ? 'senin payın ${formatTl(e.myShareKurus)}' : 'sana düşen yok'}',
+                  ),
+                  trailing: Text(formatTl(e.totalKurus), style: Theme.of(context).textTheme.bodyLarge),
+                  onTap: () async {
+                    final deleted =
+                        await context.push<bool>('/groups/$groupId/expenses/${e.id}');
+                    if (deleted == true) ref.invalidate(groupExpensesProvider(groupId));
+                  },
+                ),
+            ],
+          ),
+        AsyncError(:final error) => ListTile(
+            leading: const Icon(Icons.error_outline),
+            title: Text(error.toString()),
+            trailing: IconButton(
+              tooltip: 'Tekrar dene',
+              icon: const Icon(Icons.refresh),
+              onPressed: () => ref.invalidate(groupExpensesProvider(groupId)),
+            ),
+          ),
+        _ => const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+      },
     );
   }
 }

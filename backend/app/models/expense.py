@@ -33,6 +33,8 @@ class Expense(UUIDPk, Timestamps, Base):
         ForeignKey("groups.id", ondelete="CASCADE"), index=True
     )
     payer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    # Harcamayı uygulamaya giren kişi (ödeyen başkası olabilir)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     title: Mapped[str] = mapped_column(String(200))
     total_kurus: Mapped[int] = mapped_column(BigInteger)
     discount_kurus: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")

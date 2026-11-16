@@ -59,6 +59,11 @@ cd app && flutter test
 
 ## Sözleşmeler
 - **Para:** her yerde kuruş cinsinden tamsayı (`int` / `BIGINT`). `float`/`double` kullanılmaz.
+- **Bölüşme motoru iki dilde:** sunucu ([split.py](backend/app/services/split.py)) asıl hesabı yapar,
+  uygulama ([split.dart](app/lib/features/expenses/split.dart)) yalnızca anlık önizleme içindir.
+  İkisi [testdata/split_vectors.json](testdata/split_vectors.json) ile birbirine karşı test edilir.
+  Motor davranışı bilerek değiştirilirse vektörler yeniden üretilir:
+  `cd backend && .venv/Scripts/python scripts/gen_split_vectors.py`
 - **Şema değişikliği:** model güncelle → `alembic revision --autogenerate -m "..."` → oluşan dosyayı gözden geçir → `alembic upgrade head`.
 - **Fiş görüntüleri:** ham fotoğraflar `dataset/raw/` altında kalır (git'e girmez); yalnızca kişisel bilgileri karartılmış hâller `dataset/images/` altına konur.
 - **Ödeme:** gerçek para transferi yoktur; tüm ödeme ekranları "SİMÜLASYON" etiketlidir (6493 sayılı Kanun).

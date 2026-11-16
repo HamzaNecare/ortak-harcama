@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/register_screen.dart';
+import 'features/expenses/add_expense_screen.dart';
+import 'features/expenses/expense_detail_screen.dart';
 import 'features/groups/group_detail_screen.dart';
 import 'features/groups/groups_screen.dart';
 
@@ -38,8 +40,21 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/groups/:id',
         builder: (_, state) => GroupDetailScreen(groupId: state.pathParameters['id']!),
+        routes: [
+          GoRoute(
+            path: 'expenses/new',
+            builder: (_, state) => AddExpenseScreen(groupId: state.pathParameters['id']!),
+          ),
+          GoRoute(
+            path: 'expenses/:eid',
+            builder: (_, state) => ExpenseDetailScreen(
+              groupId: state.pathParameters['id']!,
+              expenseId: state.pathParameters['eid']!,
+            ),
+          ),
+        ],
       ),
-      // Hafta 3+: /groups/:id/expenses/new, /receipt/scan, /receipt/review, /pay/:id
+      // Hafta 5+: /receipt/scan, /receipt/review ; Hafta 10: /pay/:id
     ],
   );
 });

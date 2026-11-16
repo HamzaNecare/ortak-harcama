@@ -1,0 +1,511 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/api_client.dart';
+import '../../core/money.dart';
+import '../auth/auth_controller.dart';
+import '../groups/group_models.dart';
+import '../groups/groups_repository.dart';
+import 'expense_models.dart';
+import 'expenses_repository.dart';
+import 'split.dart';
+
+/// Elle harcama ekleme. Paylar yazarken anında önizlenir (Dart bölüşme motoru);
+/// kayıt sırasında sunucu aynı hesabı kendisi yeniden yapar.
+class AddExpenseScreen extends ConsumerWidget {
+  const AddExpenseScreen({super.key, required this.groupId});
+
+  final String groupId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final group = ref.watch(groupDetailProvider(groupId));
+    final me = ref.watch(authControllerProvider).value;
+    return switch (group) {
+      AsyncData(:final value) when me != null => _ExpenseForm(group: value, meId: me.id),
+      AsyncError(:final error) => Scaffold(
+          appBar: AppBar(),
+          body: Center(child: Text(error.toString())),
+        ),
+      _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
+    };
+  }
+}
+
+class _ItemDraft {
+  final name = TextEditingController();
+  final amount = TextEditingController();
+  final people = <String>{};
+
+  void dispose() {
+    name.dispose();
+    amount.dispose();
+  }
+}
+
+class _Preview {
+  const _Preview({this.shares, this.total, this.error});
+
+  final Map<String, int>? shares;
+  final int? total;
+  final String? error;
+
+  bool get ok => error == null && shares != null;
+}
+
+class _ExpenseForm extends ConsumerStatefulWidget {
+  const _ExpenseForm({required this.group, required this.meId});
+
+  final GroupDetail group;
+  final String meId;
+
+  @override
+  ConsumerState<_ExpenseForm> createState() => _ExpenseFormState();
+}
+
+class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
+  final _title = TextEditingController();
+  final _amount = TextEditingController();
+  final _discount = TextEditingController();
+  final _service = TextEditingController();
+  final _items = <_ItemDraft>[_ItemDraft()];
+
+  late String _payerId;
+  late final Set<String> _equalPeople;
+  late final Map<String, int> _weights;
+  SplitType _type = SplitType.equal;
+  bool _saving = false;
+  String? _saveError;
+
+  List<GroupMember> get _members => widget.group.members;
+
+  @override
+  void initState() {
+    super.initState();
+    final ids = _members.map((m) => m.userId).toList();
+    _payerId = ids.contains(widget.meId) ? widget.meId : ids.first;
+    _equalPeople = ids.toSet();
+    _weights = {for (final id in ids) id: 1};
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_title, _amount, _discount, _service]) {
+      c.dispose();
+    }
+    for (final i in _items) {
+      i.dispose();
+    }
+    super.dispose();
+  }
+
+  /// Boş alan 0 sayılır; geçersiz metin `null`.
+  int? _optionalAmount(TextEditingController c) =>
+      c.text.trim().isEmpty ? 0 : parseUserAmount(c.text);
+
+  _Preview _preview() {
+    try {
+      switch (_type) {
+        case SplitType.equal:
+        case SplitType.ratio:
+          final amount = parseUserAmount(_amount.text);
+          if (amount == null || amount == 0) return const _Preview(error: 'Tutarı gir');
+          final Map<String, int> shares;
+          if (_type == SplitType.equal) {
+            if (_equalPeople.isEmpty) return const _Preview(error: 'En az bir kişi seç');
+            shares = splitEqual(amount, [
+              for (final m in _members)
+                if (_equalPeople.contains(m.userId)) m.userId,
+            ]);
+          } else {
+            final weights = {
+              for (final e in _weights.entries)
+                if (e.value > 0) e.key: e.value,
+            };
+            if (weights.isEmpty) return const _Preview(error: 'En az bir kişi seç');
+            shares = splitRatio(amount, weights);
+          }
+          return _Preview(shares: shares, total: amount);
+
+        case SplitType.itemized:
+          final items = <SplitItem>[];
+          for (final d in _items) {
+            final label = d.name.text.trim();
+            if (label.isEmpty) return const _Preview(error: 'Kalem adlarını gir');
+            final amount = parseUserAmount(d.amount.text);
+            if (amount == null) return _Preview(error: '"$label" için tutar gir');
+            if (d.people.isEmpty) {
+              return _Preview(error: '"$label" kalemini kimlerin paylaştığını seç');
+            }
+            items.add(SplitItem(amount, {for (final p in d.people) p: 1}));
+          }
+          final discount = _optionalAmount(_discount);
+          final service = _optionalAmount(_service);
+          if (discount == null) return const _Preview(error: 'İndirim tutarı geçersiz');
+          if (service == null) return const _Preview(error: 'Servis tutarı geçersiz');
+          final shares = splitItemized(items, discount: discount, service: service);
+          final total = shares.values.fold<int>(0, (s, v) => s + v);
+          if (total <= 0) return const _Preview(error: 'Toplam sıfır olamaz');
+          return _Preview(shares: shares, total: total);
+      }
+    } on SplitException catch (e) {
+      return _Preview(error: e.message);
+    }
+  }
+
+  NewExpense _build(_Preview p) {
+    final title = _title.text.trim();
+    if (_type == SplitType.itemized) {
+      return NewExpense.itemized(
+        title: title,
+        payerId: _payerId,
+        items: [
+          for (final d in _items)
+            (
+              name: d.name.text.trim(),
+              lineTotalKurus: parseUserAmount(d.amount.text)!,
+              people: {...d.people},
+            ),
+        ],
+        discountKurus: _optionalAmount(_discount)!,
+        serviceKurus: _optionalAmount(_service)!,
+      );
+    }
+    return NewExpense.simple(
+      title: title,
+      payerId: _payerId,
+      splitType: _type,
+      amountKurus: p.total!,
+      participants: {
+        for (final id in p.shares!.keys) id: _type == SplitType.ratio ? _weights[id]! : 1,
+      },
+    );
+  }
+
+  Future<void> _save(_Preview p) async {
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    try {
+      await ref.read(expensesRepositoryProvider).create(widget.group.id, _build(p));
+      if (mounted) context.pop(true);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _saveError = e.message;
+        });
+      }
+    }
+  }
+
+  void _changed([Object? _]) => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final preview = _preview();
+    final titleOk = _title.text.trim().isNotEmpty;
+    final canSave = preview.ok && titleOk && !_saving;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Harcama ekle')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          TextField(
+            controller: _title,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Açıklama',
+              hintText: 'ör. Market, Akşam yemeği',
+              border: OutlineInputBorder(),
+            ),
+            onChanged: _changed,
+          ),
+          const SizedBox(height: 16),
+          DropdownButtonFormField<String>(
+            initialValue: _payerId,
+            decoration: const InputDecoration(
+              labelText: 'Kim ödedi?',
+              border: OutlineInputBorder(),
+            ),
+            items: [
+              for (final m in _members)
+                DropdownMenuItem(
+                  value: m.userId,
+                  child: Text(m.userId == widget.meId ? '${m.name} (sen)' : m.name),
+                ),
+            ],
+            onChanged: (v) => setState(() => _payerId = v!),
+          ),
+          const SizedBox(height: 16),
+          SegmentedButton<SplitType>(
+            segments: [
+              for (final t in SplitType.values)
+                ButtonSegment(value: t, label: Text(t.label)),
+            ],
+            selected: {_type},
+            onSelectionChanged: (s) => setState(() => _type = s.first),
+          ),
+          const SizedBox(height: 16),
+          if (_type == SplitType.itemized)
+            ..._itemizedFields(theme)
+          else ...[
+            TextField(
+              controller: _amount,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Tutar',
+                hintText: '0,00',
+                suffixText: '₺',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: _changed,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _type == SplitType.equal
+                  ? 'Kimler arasında eşit bölünsün?'
+                  : 'Oranları ayarla (0 = katılmıyor)',
+              style: theme.textTheme.titleSmall,
+            ),
+            for (final m in _members) _personRow(m, preview),
+          ],
+          const SizedBox(height: 16),
+          _PreviewCard(preview: preview, members: _members, meId: widget.meId),
+          if (_saveError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(_saveError!, style: TextStyle(color: theme.colorScheme.error)),
+            ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: FilledButton(
+            onPressed: canSave ? () => _save(preview) : null,
+            child: _saving
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(
+                    preview.ok ? 'Kaydet · ${formatTl(preview.total!)}' : 'Kaydet',
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _personRow(GroupMember m, _Preview preview) {
+    final share = preview.shares?[m.userId];
+    final shareText = Text(share == null ? '—' : formatTl(share));
+    if (_type == SplitType.equal) {
+      final selected = _equalPeople.contains(m.userId);
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Checkbox(
+          value: selected,
+          onChanged: (v) => setState(
+            () => v! ? _equalPeople.add(m.userId) : _equalPeople.remove(m.userId),
+          ),
+        ),
+        title: Text(m.name),
+        trailing: shareText,
+        onTap: () => setState(
+          () => selected ? _equalPeople.remove(m.userId) : _equalPeople.add(m.userId),
+        ),
+      );
+    }
+    final w = _weights[m.userId]!;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(m.name),
+      subtitle: shareText,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: '${m.name} oranını azalt',
+            icon: const Icon(Icons.remove_circle_outline),
+            onPressed: w > 0 ? () => setState(() => _weights[m.userId] = w - 1) : null,
+          ),
+          SizedBox(width: 24, child: Text('$w', textAlign: TextAlign.center)),
+          IconButton(
+            tooltip: '${m.name} oranını artır',
+            icon: const Icon(Icons.add_circle_outline),
+            onPressed: w < 20 ? () => setState(() => _weights[m.userId] = w + 1) : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _itemizedFields(ThemeData theme) => [
+        for (final (i, d) in _items.indexed)
+          Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 4, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: d.name,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: InputDecoration(
+                            labelText: 'Kalem ${i + 1}',
+                            hintText: 'ör. Lahmacun',
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                          ),
+                          onChanged: _changed,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 110,
+                        child: TextField(
+                          controller: d.amount,
+                          keyboardType:
+                              const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'Tutar',
+                            suffixText: '₺',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: _changed,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Kalemi sil',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: _items.length > 1
+                            ? () => setState(() => _items.removeAt(i).dispose())
+                            : null,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final m in _members)
+                        FilterChip(
+                          label: Text(m.name),
+                          selected: d.people.contains(m.userId),
+                          onSelected: (on) => setState(
+                            () => on ? d.people.add(m.userId) : d.people.remove(m.userId),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _items.add(_ItemDraft())),
+            icon: const Icon(Icons.add),
+            label: const Text('Kalem ekle'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _discount,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'İndirim',
+                  suffixText: '₺',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: _changed,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: _service,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Servis / bahşiş',
+                  suffixText: '₺',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: _changed,
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            'İndirim ve servis, herkesin ara toplamına oranla dağıtılır.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+      ];
+}
+
+class _PreviewCard extends StatelessWidget {
+  const _PreviewCard({required this.preview, required this.members, required this.meId});
+
+  final _Preview preview;
+  final List<GroupMember> members;
+  final String meId;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (!preview.ok) {
+      return Card(
+        margin: EdgeInsets.zero,
+        child: ListTile(
+          leading: Icon(Icons.info_outline, color: theme.colorScheme.outline),
+          title: Text(preview.error ?? ''),
+        ),
+      );
+    }
+    final shares = preview.shares!;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          children: [
+            ListTile(
+              dense: true,
+              title: Text('Paylar', style: theme.textTheme.titleSmall),
+              trailing: Text(
+                formatTl(preview.total!),
+                style: theme.textTheme.titleSmall,
+              ),
+            ),
+            for (final m in members)
+              if (shares.containsKey(m.userId))
+                ListTile(
+                  dense: true,
+                  title: Text(m.userId == meId ? '${m.name} (sen)' : m.name),
+                  trailing: Text(formatTl(shares[m.userId]!), style: theme.textTheme.bodyLarge),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+}

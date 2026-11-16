@@ -5,6 +5,9 @@ import 'package:ortak_harcama/core/api_client.dart';
 import 'package:ortak_harcama/core/token_storage.dart';
 import 'package:ortak_harcama/features/auth/auth_models.dart';
 import 'package:ortak_harcama/features/auth/auth_repository.dart';
+import 'package:ortak_harcama/features/expenses/expense_models.dart';
+import 'package:ortak_harcama/features/expenses/expenses_repository.dart';
+import 'package:ortak_harcama/features/expenses/split.dart';
 import 'package:ortak_harcama/features/groups/group_models.dart';
 import 'package:ortak_harcama/features/groups/groups_repository.dart';
 import 'package:ortak_harcama/features/system/health.dart';
@@ -98,10 +101,75 @@ class FakeGroupsRepository implements GroupsRepository {
   }
 }
 
+/// Sunucuya gidecek isteği kaydeder; payları gerçek sunucu gibi hesaplar.
+class FakeExpensesRepository implements ExpensesRepository {
+  final created = <NewExpense>[];
+  final _details = <ExpenseDetail>[];
+
+  @override
+  Future<ExpenseDetail> create(String groupId, NewExpense e) async {
+    created.add(e);
+    final Map<String, int> shares = switch (e.splitType) {
+      SplitType.equal => splitEqual(e.amountKurus!, e.participants.keys.toList()),
+      SplitType.ratio => splitRatio(e.amountKurus!, e.participants),
+      SplitType.itemized => splitItemized(
+          [for (final i in e.items) SplitItem(i.lineTotalKurus, {for (final p in i.people) p: 1})],
+          discount: e.discountKurus,
+          service: e.serviceKurus,
+        ),
+    };
+    final me = PersonRef(userId: testUser.id, name: testUser.name);
+    final d = ExpenseDetail(
+      id: 'e${_details.length + 1}',
+      groupId: groupId,
+      title: e.title,
+      splitType: e.splitType,
+      totalKurus: shares.values.fold(0, (s, v) => s + v),
+      discountKurus: e.discountKurus,
+      serviceKurus: e.serviceKurus,
+      payer: me,
+      createdBy: me,
+      createdAt: DateTime(2026, 11, 16),
+      shares: [
+        for (final s in shares.entries)
+          ShareLine(person: PersonRef(userId: s.key, name: s.key), amountKurus: s.value),
+      ],
+      items: const [],
+    );
+    _details.add(d);
+    return d;
+  }
+
+  @override
+  Future<List<ExpenseSummary>> list(String groupId) async => [
+        for (final d in _details.reversed)
+          ExpenseSummary(
+            id: d.id,
+            title: d.title,
+            splitType: d.splitType,
+            totalKurus: d.totalKurus,
+            payer: d.payer,
+            myShareKurus: d.shares
+                .where((s) => s.person.userId == testUser.id)
+                .fold(0, (sum, s) => sum + s.amountKurus),
+            createdAt: d.createdAt,
+          ),
+      ];
+
+  @override
+  Future<ExpenseDetail> get(String groupId, String expenseId) async =>
+      _details.firstWhere((d) => d.id == expenseId);
+
+  @override
+  Future<void> delete(String groupId, String expenseId) async =>
+      _details.removeWhere((d) => d.id == expenseId);
+}
+
 /// Sahte depolarla uygulamanın tamamını kurar.
 Widget testApp({
   String? token,
   FakeGroupsRepository? groups,
+  FakeExpensesRepository? expenses,
   MemoryTokenStorage? storage,
 }) {
   return ProviderScope(
@@ -109,6 +177,7 @@ Widget testApp({
       tokenStorageProvider.overrideWithValue(storage ?? MemoryTokenStorage(token)),
       authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
       groupsRepositoryProvider.overrideWithValue(groups ?? FakeGroupsRepository()),
+      expensesRepositoryProvider.overrideWithValue(expenses ?? FakeExpensesRepository()),
       backendHealthProvider.overrideWith(
         (ref) async => const BackendHealth(apiOk: true, databaseOk: true),
       ),
