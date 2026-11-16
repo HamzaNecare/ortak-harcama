@@ -1,0 +1,58 @@
+# Ortak Harcama — Bitirme Projesi
+
+Fiş tarama ve (simüle) banka ödemesi destekli ortak harcama yönetimi mobil uygulaması.
+Ayrıntılı plan: [PROJE_PLANI.md](PROJE_PLANI.md)
+
+```
+app/                     Flutter mobil uygulaması (Android öncelikli)
+packages/receipt_parser/ Saf Dart fiş ayrıştırıcı (uygulama + değerlendirme ortak kullanır)
+backend/                 FastAPI + PostgreSQL arka ucu
+dataset/                 Karartılmış fiş görüntüleri (images/) ve etiketleri (labels/)
+eval/                    OCR değerlendirme betikleri ve sonuçları
+docs/                    Rapor, diyagramlar, test protokolleri
+```
+
+## Gereksinimler
+- Flutter (stable) — `C:\dev\flutter\bin` PATH'te
+- Android Studio + Android SDK + bir emülatör (veya USB hata ayıklama açık telefon)
+- Python 3.12+
+- Docker Desktop
+
+## Çalıştırma
+
+### 1. Veritabanı
+```bash
+docker compose up -d --wait db
+```
+
+### 2. Arka uç
+```bash
+cd backend
+python -m venv .venv
+.venv/Scripts/pip install -e ".[dev]"     # macOS/Linux: .venv/bin/pip
+cp .env.example .env
+.venv/Scripts/alembic upgrade head
+.venv/Scripts/uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+- Sağlık kontrolü: <http://localhost:8000/health>
+- API belgeleri (OpenAPI/Swagger): <http://localhost:8000/docs>
+
+### 3. Mobil uygulama
+```bash
+cd app
+flutter run                                                    # emülatör (10.0.2.2:8000)
+flutter run --dart-define=API_BASE_URL=http://<bilgisayar-ip>:8000   # gerçek telefon
+```
+
+## Testler
+```bash
+cd backend && .venv/Scripts/pytest -q          # Postgres açıksa şema testleri de koşar
+cd packages/receipt_parser && dart test
+cd app && flutter test
+```
+
+## Sözleşmeler
+- **Para:** her yerde kuruş cinsinden tamsayı (`int` / `BIGINT`). `float`/`double` kullanılmaz.
+- **Şema değişikliği:** model güncelle → `alembic revision --autogenerate -m "..."` → oluşan dosyayı gözden geçir → `alembic upgrade head`.
+- **Fiş görüntüleri:** ham fotoğraflar `dataset/raw/` altında kalır (git'e girmez); yalnızca kişisel bilgileri karartılmış hâller `dataset/images/` altına konur.
+- **Ödeme:** gerçek para transferi yoktur; tüm ödeme ekranları "SİMÜLASYON" etiketlidir (6493 sayılı Kanun).

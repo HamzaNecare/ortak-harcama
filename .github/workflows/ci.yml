@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ortak
+          POSTGRES_PASSWORD: ortak_dev
+          POSTGRES_DB: ortak_harcama
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ortak -d ortak_harcama"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://ortak:ortak_dev@localhost:5432/ortak_harcama
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: alembic upgrade head
+      - name: Modeller ile migration uyumlu mu?
+        run: alembic check
+      - run: pytest -q
+
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: receipt_parser
+        working-directory: packages/receipt_parser
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart test
+      - name: app
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test

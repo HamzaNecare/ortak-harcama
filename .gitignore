@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+*.egg-info/
+
+# Ortam değişkenleri
+.env
+
+# Flutter / Dart
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec_overrides.yaml
+
+# Firebase anahtarları (repoya eklenmez)
+google-services.json
+GoogleService-Info.plist
+
+# Fiş veri seti: ham (karartılmamış) görüntüler asla repoya girmez
+dataset/raw/
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
