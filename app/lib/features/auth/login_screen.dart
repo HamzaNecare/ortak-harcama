@@ -1,18 +1,24 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Giriş ekranı taslağı. Hafta 2'de `/auth/login` uç noktasına bağlanacak.
-class LoginScreen extends StatefulWidget {
+import '../../core/api_client.dart';
+import 'auth_controller.dart';
+import 'auth_form.dart';
+
+class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -21,71 +27,45 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
-    // GEÇİCİ: kimlik doğrulama Hafta 2'de eklenecek.
-    context.go('/home');
+  Future<void> _submit() async {
+    if (_busy || !_formKey.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(authControllerProvider.notifier)
+          .login(_email.text.trim(), _password.text);
+      // Başarılıysa yönlendirici otomatik olarak gruplar ekranına geçer.
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Icon(Icons.receipt_long, size: 64, color: theme.colorScheme.primary),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Ortak Harcama',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Fişi çek, böl, öde.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 32),
-                  TextFormField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    decoration: const InputDecoration(
-                      labelText: 'E-posta',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (v) =>
-                        (v == null || !v.contains('@')) ? 'Geçerli bir e-posta girin' : null,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _password,
-                    obscureText: true,
-                    autofillHints: const [AutofillHints.password],
-                    decoration: const InputDecoration(
-                      labelText: 'Şifre',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (v) =>
-                        (v == null || v.length < 8) ? 'En az 8 karakter' : null,
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton(onPressed: _submit, child: const Text('Giriş yap')),
-                  TextButton(
-                    onPressed: null, // Hafta 2: kayıt ekranı
-                    child: const Text('Hesabın yok mu? Kayıt ol'),
-                  ),
-                ],
+    return AuthScaffold(
+      subtitle: 'Fişi çek, böl, öde.',
+      child: Form(
+        key: _formKey,
+        child: AutofillGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              EmailField(controller: _email),
+              const SizedBox(height: 16),
+              PasswordField(controller: _password, onSubmitted: (_) => _submit()),
+              ErrorText(_error),
+              const SizedBox(height: 24),
+              BusyButton(busy: _busy, label: 'Giriş yap', onPressed: _submit),
+              TextButton(
+                onPressed: _busy ? null : () => context.go('/register'),
+                child: const Text('Hesabın yok mu? Kayıt ol'),
               ),
-            ),
+            ],
           ),
         ),
       ),

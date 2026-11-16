@@ -2,16 +2,44 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'features/auth/auth_controller.dart';
 import 'features/auth/login_screen.dart';
-import 'features/home/home_screen.dart';
+import 'features/auth/register_screen.dart';
+import 'features/groups/group_detail_screen.dart';
+import 'features/groups/groups_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
+  // Oturum durumu değişince yönlendirme kuralları yeniden değerlendirilir.
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(authControllerProvider, (_, _) => refresh.value++);
+  ref.onDispose(refresh.dispose);
+
   return GoRouter(
-    initialLocation: '/login',
+    initialLocation: '/',
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final auth = ref.read(authControllerProvider);
+      final loc = state.matchedLocation;
+
+      if (auth.isLoading && !auth.hasValue) {
+        return loc == '/splash' ? null : '/splash';
+      }
+      final loggedIn = auth.value != null;
+      final onAuthPage = loc == '/login' || loc == '/register';
+      if (!loggedIn) return onAuthPage ? null : '/login';
+      if (onAuthPage || loc == '/splash') return '/';
+      return null;
+    },
     routes: [
-      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
-      GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),
-      // Hafta 2+: /groups/:id, /expenses/new, /receipt/scan, /receipt/review, /pay/:id
+      GoRoute(path: '/splash', builder: (_, _) => const _SplashScreen()),
+      GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+      GoRoute(path: '/register', builder: (_, _) => const RegisterScreen()),
+      GoRoute(path: '/', builder: (_, _) => const GroupsScreen()),
+      GoRoute(
+        path: '/groups/:id',
+        builder: (_, state) => GroupDetailScreen(groupId: state.pathParameters['id']!),
+      ),
+      // Hafta 3+: /groups/:id/expenses/new, /receipt/scan, /receipt/review, /pay/:id
     ],
   );
 });
@@ -34,4 +62,12 @@ class OrtakHarcamaApp extends ConsumerWidget {
       routerConfig: ref.watch(routerProvider),
     );
   }
+}
+
+class _SplashScreen extends StatelessWidget {
+  const _SplashScreen();
+
+  @override
+  Widget build(BuildContext context) =>
+      const Scaffold(body: Center(child: CircularProgressIndicator()));
 }

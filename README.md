@@ -37,12 +37,18 @@ cp .env.example .env
 - Sağlık kontrolü: <http://localhost:8000/health>
 - API belgeleri (OpenAPI/Swagger): <http://localhost:8000/docs>
 
-### 3. Mobil uygulama
+### 3. Uygulama
 ```bash
 cd app
-flutter run                                                    # emülatör (10.0.2.2:8000)
-flutter run --dart-define=API_BASE_URL=http://<bilgisayar-ip>:8000   # gerçek telefon
+flutter run -d chrome                                          # bilgisayarda, Chrome'da (en hızlı)
+flutter run                                                    # Android emülatörü (10.0.2.2:8000)
+flutter run --dart-define=API_BASE_URL=http://<bilgisayar-ip>:8000   # gerçek Android telefon
 ```
+Chrome sürümü arayüz ve akışları denemek içindir. Kamera/OCR (Hafta 5+) yalnızca
+Android emülatöründe veya telefonda test edilir.
+
+**iOS:** iPhone derlemesi macOS + Xcode gerektirir; birincil hedef Android'dir.
+Mac erişimi olursa aynı kod tabanı `flutter run` ile iPhone'da çalışır.
 
 ## Testler
 ```bash
