@@ -1,0 +1,171 @@
+import 'dart:math';
+
+import 'package:receipt_parser/receipt_parser.dart';
+import 'package:test/test.dart';
+
+const parser = ReceiptParser();
+
+/// Tipik zincir market fişi (ÖKC biçimi): miktar satırı ürünün ÜSTÜNDE,
+/// tartılı ürün, kaleme özel indirim, KDV ve ödeme satırları.
+const marketReceipt = '''
+ÖRNEK MARKET A.Ş.
+ATATÜRK CAD. NO:1 KADIKÖY/İSTANBUL
+TARİH: 16.11.2026        SAAT: 18:42
+FİŞ NO: 0042
+SÜT 1 L                  %1     *34,50
+2 AD X 12,50
+EKMEK                    %1     *25,00
+0,745 KG X 49,90
+DOMATES                  %1     *37,18
+DETERJAN 3 KG            %20   *189,90
+İNDİRİM                        *-20,00
+TOPKDV                          *33,10
+TOPLAM                         *266,58
+KREDİ KARTI                    *266,58
+*** MALİ DEĞERİ YOKTUR ***
+''';
+
+void main() {
+  group('market fişi', () {
+    final r = parser.parseText(marketReceipt);
+
+    test('işletme adı', () => expect(r.merchant, 'ÖRNEK MARKET A.Ş.'));
+
+    test('kalemler, miktarlar ve birim fiyatlar', () {
+      expect(r.items.map((i) => (i.name, i.qty, i.unitPriceKurus, i.lineTotalKurus)), [
+        ('SÜT 1 L', 1.0, 3450, 3450),
+        ('EKMEK', 2.0, 1250, 2500),
+        ('DOMATES', 0.745, 4990, 3718), // 0,745 × 49,90 = 37,1755 → 37,18
+        ('DETERJAN 3 KG', 1.0, 18990, 16990), // indirim bu kaleme düşüldü
+      ]);
+    });
+
+    test('toplam tutarlı, KDV ve ödeme satırları kalem sayılmadı', () {
+      expect(r.totalKurus, 26658);
+      expect(r.discountKurus, 0);
+      expect(r.isConsistent, isTrue);
+      expect(r.warnings, isEmpty);
+    });
+  });
+
+  test('restoran: satır içi adet ve servis ücreti', () {
+    final r = parser.parseText('''
+LEZZET LOKANTASI
+MASA: 12   GARSON: ALİ
+LAHMACUN 2 AD              120,00
+AYRAN                       25,00
+KEBAP                      280,00
+SERVİS %10                  42,50
+TOPLAM                     467,50
+NAKİT                      500,00
+PARA ÜSTÜ                   32,50
+''');
+    expect(r.merchant, 'LEZZET LOKANTASI');
+    expect(r.items.map((i) => (i.name, i.qty, i.lineTotalKurus)), [
+      ('LAHMACUN', 2.0, 12000),
+      ('AYRAN', 1.0, 2500),
+      ('KEBAP', 1.0, 28000),
+    ]);
+    expect(r.items.first.unitPriceKurus, 6000);
+    expect(r.serviceKurus, 4250);
+    expect(r.totalKurus, 46750);
+    expect(r.isConsistent, isTrue);
+  });
+
+  test('fiş geneli indirim (kalemin hemen altında değilse)', () {
+    final r = parser.parseText('''
+KAFE
+FİLTRE KAHVE      60,00
+CHEESECAKE        95,00
+ARA TOPLAM       155,00
+KAMPANYA İNDİRİMİ -15,50
+TOPLAM           139,50
+''');
+    // Kampanya satırı CHEESECAKE'in hemen altında değil (arada ARA TOPLAM var)
+    expect(r.items.map((i) => i.lineTotalKurus), [6000, 9500]);
+    expect(r.discountKurus, 1550);
+    expect(r.isConsistent, isTrue);
+  });
+
+  group('OCR hataları', () {
+    test('tutarda harf karışıklığı ve boşluk (*34,5O, 12, 50)', () {
+      final r = parser.parseText('''
+BAKKAL
+SÜT     *34,5O
+SU      12, 50
+T0PLAM  *47,OO
+''');
+      expect(r.items.map((i) => i.lineTotalKurus), [3450, 1250]);
+      expect(r.items.first.confidence, lessThan(1)); // düzeltme yapıldığı belirtilir
+      expect(r.totalKurus, 4700);
+      expect(r.isConsistent, isTrue);
+    });
+
+    test('TOPLAM yazısı ile tutar ayrı satırlarda', () {
+      final r = parser.parseText('BAKKAL\nSU   10,00\nTOPLAM\n*10,00\n');
+      expect(r.totalKurus, 1000);
+    });
+
+    test('okunamayan kalem farkı uyarı olarak bildirilir', () {
+      final r = parser.parseText('BAKKAL\nSU   10,00\n#?!   \nTOPLAM  25,00\n');
+      expect(r.mismatchKurus, 1500);
+      expect(r.isConsistent, isFalse);
+      expect(r.warnings.single, contains('15,00 TL eksik'));
+    });
+
+    test('toplam yoksa uyarı', () {
+      final r = parser.parseText('BAKKAL\nSU   10,00\n');
+      expect(r.totalKurus, isNull);
+      expect(r.warnings, contains('Fiş toplamı okunamadı'));
+    });
+
+    test('miktar × fiyat tutmazsa güven düşer', () {
+      final r = parser.parseText('M\n3 AD X 10,00\nKALEM   25,00\nTOPLAM 25,00\n');
+      expect(r.items.single.confidence, 0.6);
+    });
+  });
+
+  group('konuma göre satır gruplama (ML Kit blokları)', () {
+    /// ML Kit, adları ve fiyatları çoğu zaman AYRI bloklar olarak döndürür:
+    /// önce soldaki sütunun tüm satırları, sonra sağdakiler; y değerleri de
+    /// fotoğraf eğikliği yüzünden birkaç piksel kayar.
+    List<OcrLine> simulateMlKit(String receipt, {int seed = 1}) {
+      final rng = Random(seed);
+      final left = <OcrLine>[];
+      final right = <OcrLine>[];
+      final rows = receipt.trim().split('\n');
+      for (final (i, row) in rows.indexed) {
+        final y = 40.0 + i * 32 + rng.nextInt(9) - 4; // ±4 px kayma
+        final m = RegExp(r'^(.*?)\s{2,}(\S+)$').firstMatch(row);
+        if (m == null) {
+          left.add(OcrLine(text: row.trim(), left: 10, top: y, right: 300, bottom: y + 22));
+        } else {
+          left.add(OcrLine(text: m[1]!, left: 10, top: y, right: 250, bottom: y + 22));
+          final dy = rng.nextInt(7) - 3;
+          right.add(OcrLine(
+            text: m[2]!, left: 320, top: y + dy, right: 400, bottom: y + dy + 22));
+        }
+      }
+      return [...left, ...right]; // bloklar sırayla
+    }
+
+    test('ayrı bloklar doğru satırlarda birleştirilir', () {
+      final rows = groupIntoRows(simulateMlKit('SU      10,00\nEKMEK   15,00\nTOPLAM  25,00'));
+      expect(rows, ['SU 10,00', 'EKMEK 15,00', 'TOPLAM 25,00']);
+    });
+
+    for (final seed in [1, 2, 3, 4, 5]) {
+      test('market fişi blok olarak gelse de aynı sonuç (tohum $seed)', () {
+        final fromText = parser.parseText(marketReceipt);
+        final fromOcr = parser.parseOcr(simulateMlKit(marketReceipt, seed: seed));
+        expect(fromOcr.toJson(), fromText.toJson());
+      });
+    }
+  });
+
+  test('anahtar kelime katlama', () {
+    expect(foldKeyword('İndirim'), 'INDIRIM');
+    expect(foldKeyword('T0PLAM'), 'TOPLAM');
+    expect(foldKeyword('Kredi Kartı'), 'KREDI KARTI');
+  });
+}

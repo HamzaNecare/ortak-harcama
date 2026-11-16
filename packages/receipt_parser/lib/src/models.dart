@@ -68,6 +68,7 @@ class ReceiptItem {
 class ParsedReceipt {
   const ParsedReceipt({
     required this.items,
+    this.merchant,
     this.totalKurus,
     this.discountKurus = 0,
     this.serviceKurus = 0,
@@ -75,6 +76,9 @@ class ParsedReceipt {
   });
 
   final List<ReceiptItem> items;
+
+  /// Fişin başındaki işletme adı (harcama başlığı önerisi); bulunamadıysa `null`.
+  final String? merchant;
 
   /// Fişte yazan TOPLAM; okunamadıysa `null`.
   final int? totalKurus;
@@ -96,6 +100,7 @@ class ParsedReceipt {
   bool get isConsistent => mismatchKurus == 0;
 
   Map<String, dynamic> toJson() => {
+        'merchant': merchant,
         'items': items.map((i) => i.toJson()).toList(),
         'totalKurus': totalKurus,
         'discountKurus': discountKurus,

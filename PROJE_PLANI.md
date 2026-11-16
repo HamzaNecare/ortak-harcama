@@ -3,6 +3,19 @@
 > Kaynak: Bitirme Projesi Öneri Formu (revize). Süre: ~13 hafta (16 Kasım 2026 – 14 Şubat 2027).
 > Teslim tarihi farklıysa haftalar ölçeklenir; **sıralama değişmez**: çekirdek → OCR → ödeme → test.
 
+## İlerleme
+
+| Hafta | Durum | Not |
+|---|---|---|
+| 1 — Kurulum | ✅ | Monorepo, FastAPI + Postgres, Flutter, CI |
+| 2 — Kimlik + gruplar | ✅ | Kayıt/giriş, davet koduyla katılma, IDOR testleri |
+| 3 — Harcama + bölüşme | ✅ | Eşit/oransal/ürün bazında; 3×1.000 özellik testi; Python↔Dart 206 ortak vektör |
+| 4 — Bakiye + sadeleştirme | ✅ | n ≤ 15 kesin DP, kaba kuvvetle doğrulandı; asıl/sadeleştirilmiş görünüm |
+| 5 — Veri seti + kamera | 🟡 | Kamera/galeri + cihazda ML Kit hazır, emülatörde doğrulandı; ilk debug APK derlendi (M1). **Gerçek fiş veri seti (≥50) kullanıcıda** |
+| 6 — Ayrıştırıcı | 🟡 öne alındı | Kural tabanlı ayrıştırıcı + konuma göre satır gruplama hazır (sentetik fişlerle); gerçek fişlerle ayar bekliyor |
+| 7 — Düzeltme ekranı | 🟡 kısmen | Fişten taslak, belirsiz kalem vurgusu, toplam kontrolü + zorunlu onay hazır; kamera ve Tesseract yedeği bekliyor |
+| 8–13 | — | |
+
 ---
 
 ## 1. Kapsam (MoSCoW)

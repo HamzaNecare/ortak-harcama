@@ -7,6 +7,7 @@ import '../../core/money.dart';
 import '../balances/balance_widgets.dart';
 import '../balances/balances.dart';
 import '../expenses/expenses_repository.dart';
+import '../receipts/receipt_import.dart';
 import 'group_models.dart';
 import 'groups_repository.dart';
 
@@ -20,7 +21,17 @@ class GroupDetailScreen extends ConsumerWidget {
     final detail = ref.watch(groupDetailProvider(groupId));
 
     return Scaffold(
-      appBar: AppBar(title: Text(detail.value?.name ?? 'Grup')),
+      appBar: AppBar(
+        title: Text(detail.value?.name ?? 'Grup'),
+        actions: [
+          if (detail.hasValue)
+            IconButton(
+              tooltip: 'Fişten ekle',
+              icon: const Icon(Icons.document_scanner_outlined),
+              onPressed: () => startReceiptImport(context, ref, groupId),
+            ),
+        ],
+      ),
       body: switch (detail) {
         AsyncData(:final value) => RefreshIndicator(
             onRefresh: () => ref.refresh(groupDetailProvider(groupId).future),

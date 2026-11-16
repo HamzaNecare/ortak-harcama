@@ -14,9 +14,18 @@ docs/                    Rapor, diyagramlar, test protokolleri
 
 ## Gereksinimler
 - Flutter (stable) — `C:\dev\flutter\bin` PATH'te
-- Android Studio + Android SDK + bir emülatör (veya USB hata ayıklama açık telefon)
+- Android SDK — `D:\dev\android-sdk` (`ANDROID_HOME`); Gradle önbelleği `D:\dev\gradle`
+  (`GRADLE_USER_HOME`), emülatörler `D:\dev\android-avd` (`ANDROID_AVD_HOME`).
+  C: sürücüsünde yer az olduğu için hepsi D:'de.
+- Emülatör: `bitirme_pixel` (Pixel 7, Android 36). Başlatmak için:
+  `D:\dev\android-sdk\emulator\emulator.exe -avd bitirme_pixel -gpu host`
 - Python 3.12+
 - Docker Desktop
+
+### Cihazda ML Kit testi
+```bash
+cd app && flutter test integration_test/ocr_on_device_test.dart -d emulator-5554
+```
 
 ## Çalıştırma
 

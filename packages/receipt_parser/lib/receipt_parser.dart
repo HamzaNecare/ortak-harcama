@@ -1,8 +1,9 @@
 /// Türkçe fiş ayrıştırıcı.
 ///
-/// Hafta 1: veri modelleri, tutar okuma/biçimlendirme, toplam tutarlılık kontrolü.
-/// Hafta 6: satır birleştirme ve kalıp tabanlı ayrıştırma (`ReceiptParser`).
+/// - Veri modelleri, tutar okuma/biçimlendirme, toplam tutarlılık kontrolü
+/// - [ReceiptParser]: OCR satırlarını konuma göre birleştirme ve kural tabanlı ayrıştırma
 library;
 
 export 'src/amount.dart';
 export 'src/models.dart';
+export 'src/parser.dart' show ReceiptParser, foldKeyword, groupIntoRows;

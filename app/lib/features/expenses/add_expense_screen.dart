@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:receipt_parser/receipt_parser.dart' show ParsedReceipt, formatKurus;
 
 import '../../core/api_client.dart';
 import '../../core/money.dart';
@@ -11,19 +12,25 @@ import 'expense_models.dart';
 import 'expenses_repository.dart';
 import 'split.dart';
 
-/// Elle harcama ekleme. Paylar yazarken anında önizlenir (Dart bölüşme motoru);
+/// Harcama ekleme. Paylar yazarken anında önizlenir (Dart bölüşme motoru);
 /// kayıt sırasında sunucu aynı hesabı kendisi yeniden yapar.
+///
+/// [receipt] verilirse (fiş tarama/yapıştırma) form ürün bazında doldurulmuş açılır.
+/// Bu bir TASLAKTIR: kalemler toplamı fiş toplamını tutmuyorsa kullanıcı farkı
+/// açıkça onaylamadan kayıt yapılamaz.
 class AddExpenseScreen extends ConsumerWidget {
-  const AddExpenseScreen({super.key, required this.groupId});
+  const AddExpenseScreen({super.key, required this.groupId, this.receipt});
 
   final String groupId;
+  final ParsedReceipt? receipt;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final group = ref.watch(groupDetailProvider(groupId));
     final me = ref.watch(authControllerProvider).value;
     return switch (group) {
-      AsyncData(:final value) when me != null => _ExpenseForm(group: value, meId: me.id),
+      AsyncData(:final value) when me != null =>
+        _ExpenseForm(group: value, meId: me.id, receipt: receipt),
       AsyncError(:final error) => Scaffold(
           appBar: AppBar(),
           body: Center(child: Text(error.toString())),
@@ -34,9 +41,16 @@ class AddExpenseScreen extends ConsumerWidget {
 }
 
 class _ItemDraft {
-  final name = TextEditingController();
-  final amount = TextEditingController();
+  _ItemDraft({String name = '', String amount = '', this.flagged = false})
+      : name = TextEditingController(text: name),
+        amount = TextEditingController(text: amount);
+
+  final TextEditingController name;
+  final TextEditingController amount;
   final people = <String>{};
+
+  /// OCR bu kalemden emin değil (düşük güven) → kart vurgulanır.
+  bool flagged;
 
   void dispose() {
     name.dispose();
@@ -55,9 +69,10 @@ class _Preview {
 }
 
 class _ExpenseForm extends ConsumerStatefulWidget {
-  const _ExpenseForm({required this.group, required this.meId});
+  const _ExpenseForm({required this.group, required this.meId, this.receipt});
 
   final GroupDetail group;
+  final ParsedReceipt? receipt;
   final String meId;
 
   @override
@@ -69,13 +84,14 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
   final _amount = TextEditingController();
   final _discount = TextEditingController();
   final _service = TextEditingController();
-  final _items = <_ItemDraft>[_ItemDraft()];
+  final _items = <_ItemDraft>[];
 
   late String _payerId;
   late final Set<String> _equalPeople;
   late final Map<String, int> _weights;
   SplitType _type = SplitType.equal;
   bool _saving = false;
+  bool _acceptMismatch = false;
   String? _saveError;
 
   List<GroupMember> get _members => widget.group.members;
@@ -87,6 +103,24 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     _payerId = ids.contains(widget.meId) ? widget.meId : ids.first;
     _equalPeople = ids.toSet();
     _weights = {for (final id in ids) id: 1};
+
+    final r = widget.receipt;
+    if (r == null) {
+      _items.add(_ItemDraft());
+      return;
+    }
+    _type = SplitType.itemized;
+    _title.text = r.merchant ?? '';
+    for (final i in r.items) {
+      _items.add(_ItemDraft(
+        name: i.name,
+        amount: formatKurus(i.lineTotalKurus),
+        flagged: i.confidence < 0.9,
+      ));
+    }
+    if (_items.isEmpty) _items.add(_ItemDraft());
+    if (r.discountKurus > 0) _discount.text = formatKurus(r.discountKurus);
+    if (r.serviceKurus > 0) _service.text = formatKurus(r.serviceKurus);
   }
 
   @override
@@ -208,7 +242,12 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     final theme = Theme.of(context);
     final preview = _preview();
     final titleOk = _title.text.trim().isNotEmpty;
-    final canSave = preview.ok && titleOk && !_saving;
+    final receiptTotal = widget.receipt?.totalKurus;
+    final mismatch = receiptTotal != null && preview.ok && preview.total != receiptTotal
+        ? receiptTotal - preview.total!
+        : null;
+    final canSave =
+        preview.ok && titleOk && !_saving && (mismatch == null || _acceptMismatch);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Harcama ekle')),
@@ -275,6 +314,15 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
             for (final m in _members) _personRow(m, preview),
           ],
           const SizedBox(height: 16),
+          if (receiptTotal != null && preview.ok) ...[
+            _ReceiptCheck(
+              receiptTotal: receiptTotal,
+              mismatch: mismatch,
+              accepted: _acceptMismatch,
+              onAccept: (v) => setState(() => _acceptMismatch = v),
+            ),
+            const SizedBox(height: 12),
+          ],
           _PreviewCard(preview: preview, members: _members, meId: widget.meId),
           if (_saveError != null)
             Padding(
@@ -346,10 +394,41 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     );
   }
 
+  /// Kimseye atanmamış kalemleri tüm üyelere böler (uzun fişlerde hızlandırır).
+  void _assignRestToEveryone() => setState(() {
+        for (final d in _items) {
+          if (d.people.isEmpty) d.people.addAll(_members.map((m) => m.userId));
+        }
+      });
+
   List<Widget> _itemizedFields(ThemeData theme) => [
+        if (widget.receipt != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Fişten okunan kalemler. Her kalemi kimlerin paylaştığını seç; '
+              'hatalı okunanları düzelt.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        if (_items.any((d) => d.people.isEmpty) && _items.length > 1)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _assignRestToEveryone,
+              icon: const Icon(Icons.group_outlined),
+              label: const Text('Atanmamış kalemleri herkese böl'),
+            ),
+          ),
         for (final (i, d) in _items.indexed)
           Card(
             margin: const EdgeInsets.only(bottom: 12),
+            shape: d.flagged
+                ? RoundedRectangleBorder(
+                    side: BorderSide(color: theme.colorScheme.error),
+                    borderRadius: BorderRadius.circular(12),
+                  )
+                : null,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 12, 4, 8),
               child: Column(
@@ -363,11 +442,12 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
                           textCapitalization: TextCapitalization.sentences,
                           decoration: InputDecoration(
                             labelText: 'Kalem ${i + 1}',
+                            helperText: d.flagged ? 'Okuma belirsiz — kontrol et' : null,
                             hintText: 'ör. Lahmacun',
                             isDense: true,
                             border: const OutlineInputBorder(),
                           ),
-                          onChanged: _changed,
+                          onChanged: (_) => setState(() => d.flagged = false),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -383,7 +463,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
                             isDense: true,
                             border: OutlineInputBorder(),
                           ),
-                          onChanged: _changed,
+                          onChanged: (_) => setState(() => d.flagged = false),
                         ),
                       ),
                       IconButton(
@@ -505,6 +585,67 @@ class _PreviewCard extends StatelessWidget {
                 ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// Fiş toplamı ile kalemlerden hesaplanan toplamın karşılaştırması.
+class _ReceiptCheck extends StatelessWidget {
+  const _ReceiptCheck({
+    required this.receiptTotal,
+    required this.mismatch,
+    required this.accepted,
+    required this.onAccept,
+  });
+
+  final int receiptTotal;
+
+  /// fiş toplamı − hesaplanan toplam; `null` → tutarlı
+  final int? mismatch;
+  final bool accepted;
+  final ValueChanged<bool> onAccept;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final diff = mismatch;
+    if (diff == null) {
+      return Card(
+        margin: EdgeInsets.zero,
+        child: ListTile(
+          leading: Icon(Icons.verified_outlined, color: scheme.primary),
+          title: Text('Fiş toplamıyla uyumlu (${formatTl(receiptTotal)})'),
+        ),
+      );
+    }
+    return Card(
+      margin: EdgeInsets.zero,
+      color: scheme.errorContainer,
+      child: Column(
+        children: [
+          ListTile(
+            leading: Icon(Icons.warning_amber_rounded, color: scheme.onErrorContainer),
+            title: Text(
+              'Fiş toplamı ${formatTl(receiptTotal)}, kalemler '
+              '${formatTl(diff.abs())} ${diff > 0 ? 'eksik' : 'fazla'}',
+              style: TextStyle(color: scheme.onErrorContainer),
+            ),
+            subtitle: Text(
+              'Okunamayan ya da yanlış okunan bir kalem olabilir. Kalemleri fişle karşılaştır.',
+              style: TextStyle(color: scheme.onErrorContainer),
+            ),
+          ),
+          CheckboxListTile(
+            value: accepted,
+            onChanged: (v) => onAccept(v ?? false),
+            title: Text(
+              'Kontrol ettim, farka rağmen kaydet',
+              style: TextStyle(color: scheme.onErrorContainer),
+            ),
+          ),
+        ],
       ),
     );
   }

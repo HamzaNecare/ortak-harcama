@@ -11,6 +11,8 @@ import 'package:ortak_harcama/features/expenses/expenses_repository.dart';
 import 'package:ortak_harcama/features/expenses/split.dart';
 import 'package:ortak_harcama/features/groups/group_models.dart';
 import 'package:ortak_harcama/features/groups/groups_repository.dart';
+import 'package:ortak_harcama/features/receipts/receipt_ocr.dart';
+import 'package:receipt_parser/receipt_parser.dart';
 import 'package:ortak_harcama/features/system/health.dart';
 
 const testUser = AppUser(id: 'u1', name: 'Ayşe', email: 'ayse@ornek.com');
@@ -184,6 +186,32 @@ class FakeBalancesRepository implements BalancesRepository {
   }
 }
 
+/// Fiş metnini, her satırı ayrı bir OCR satırı olacak şekilde "okur".
+class FakeReceiptOcr implements ReceiptOcr {
+  FakeReceiptOcr(this.text, {this.fail = false});
+
+  final String text;
+  final bool fail;
+  final recognized = <String>[];
+
+  @override
+  Future<OcrResult> recognize(String imagePath, {bool deleteAfter = true}) async {
+    recognized.add(imagePath);
+    if (fail) throw Exception('kamera görüntüsü bozuk');
+    final rows = text.trim().split('\n');
+    return OcrResult(
+      elapsedMs: 120,
+      lines: [
+        for (final (i, row) in rows.indexed)
+          OcrLine(text: row, left: 0, top: i * 30.0, right: 300, bottom: i * 30.0 + 20),
+      ],
+    );
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
+
 /// Sahte depolarla uygulamanın tamamını kurar.
 Widget testApp({
   String? token,
@@ -191,6 +219,8 @@ Widget testApp({
   FakeExpensesRepository? expenses,
   FakeBalancesRepository? balances,
   MemoryTokenStorage? storage,
+  ReceiptOcr? ocr,
+  String? pickedImage = '/tmp/fis.jpg',
 }) {
   return ProviderScope(
     overrides: [
@@ -199,6 +229,9 @@ Widget testApp({
       groupsRepositoryProvider.overrideWithValue(groups ?? FakeGroupsRepository()),
       expensesRepositoryProvider.overrideWithValue(expenses ?? FakeExpensesRepository()),
       balancesRepositoryProvider.overrideWithValue(balances ?? FakeBalancesRepository()),
+      // Testlerde gerçek ML Kit yok; varsayılan olarak OCR kapalı (web gibi)
+      receiptOcrProvider.overrideWithValue(ocr),
+      pickReceiptImageProvider.overrideWithValue((_) async => pickedImage),
       backendHealthProvider.overrideWith(
         (ref) async => const BackendHealth(apiOk: true, databaseOk: true),
       ),

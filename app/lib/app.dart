@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:receipt_parser/receipt_parser.dart' show ParsedReceipt;
 
 import 'features/auth/auth_controller.dart';
 import 'features/auth/login_screen.dart';
@@ -48,7 +49,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: 'expenses/new',
-            builder: (_, state) => AddExpenseScreen(groupId: state.pathParameters['id']!),
+            builder: (_, state) => AddExpenseScreen(
+              groupId: state.pathParameters['id']!,
+              receipt: state.extra as ParsedReceipt?,
+            ),
           ),
           GoRoute(
             path: 'expenses/:eid',

@@ -6,6 +6,10 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Harcama eklemek için fişin fotoğrafını çekmek amacıyla kameraya erişilir.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Galerideki bir fiş fotoğrafını harcamaya dönüştürmek için fotoğraflara erişilir.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Ortak Harcama</string>
 	<key>CFBundleExecutable</key>

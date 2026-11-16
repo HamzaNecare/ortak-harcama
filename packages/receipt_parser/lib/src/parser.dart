@@ -1,0 +1,293 @@
+import 'amount.dart';
+import 'models.dart';
+
+/// Türkçe yazar kasa fişlerini (ÖKC) kural tabanlı olarak ayrıştırır.
+///
+/// İki aşama:
+///  1. [groupIntoRows]: OCR satırlarını konumlarına göre fiş satırlarına toplar.
+///     ML Kit ürün adlarını ve fiyatları çoğu zaman ayrı bloklar olarak döndürür;
+///     aynı yükseklikteki parçalar soldan sağa birleştirilir.
+///  2. [parseRows]: her satırı sınıflandırır — başlık, kalem, miktar satırı,
+///     indirim, servis, KDV, TOPLAM, ödeme bilgisi.
+///
+/// Sonuç kesin kabul edilmez: uygulamada kullanıcı onayı zorunludur ve
+/// kalemler toplamı fiş toplamıyla karşılaştırılır ([ParsedReceipt.mismatchKurus]).
+class ReceiptParser {
+  const ReceiptParser();
+
+  ParsedReceipt parseOcr(List<OcrLine> lines) => parseRows(groupIntoRows(lines));
+
+  /// Satırları zaten ayrılmış düz metin (ör. Tesseract çıktısı, yapıştırılan metin).
+  ParsedReceipt parseText(String text) => parseRows(text.split(RegExp(r'\r?\n')));
+
+  ParsedReceipt parseRows(List<String> rawRows) => _RowParser(rawRows).run();
+}
+
+// ----------------------------------------------------------------- satır gruplama
+
+/// Dikey merkezleri, satır yüksekliğinin yarısından yakın olan parçaları aynı satıra koyar.
+List<String> groupIntoRows(List<OcrLine> lines) {
+  final parts = lines.where((l) => l.text.trim().isNotEmpty).toList()
+    ..sort((a, b) => a.centerY.compareTo(b.centerY));
+  if (parts.isEmpty) return const [];
+
+  final heights = parts.map((l) => l.height).toList()..sort();
+  final tolerance = heights[heights.length ~/ 2] * 0.5;
+
+  final rows = <List<OcrLine>>[];
+  final centers = <double>[];
+  for (final part in parts) {
+    if (rows.isNotEmpty && (part.centerY - centers.last).abs() <= tolerance) {
+      rows.last.add(part);
+      final n = rows.last.length;
+      centers[centers.length - 1] = (centers.last * (n - 1) + part.centerY) / n;
+    } else {
+      rows.add([part]);
+      centers.add(part.centerY);
+    }
+  }
+  return [
+    for (final row in rows)
+      (row..sort((a, b) => a.left.compareTo(b.left))).map((l) => l.text.trim()).join(' '),
+  ];
+}
+
+// ------------------------------------------------------------------- yardımcılar
+
+/// Anahtar kelime karşılaştırması için: büyük harf, Türkçe karakterler ASCII'ye,
+/// OCR'ın harf yerine okuduğu rakamlar harfe (T0PLAM → TOPLAM).
+String foldKeyword(String s) {
+  var out = s.toUpperCase();
+  const map = {'İ': 'I', 'Ş': 'S', 'Ğ': 'G', 'Ü': 'U', 'Ö': 'O', 'Ç': 'C', '0': 'O', '1': 'I'};
+  map.forEach((k, v) => out = out.replaceAll(k, v));
+  return out;
+}
+
+/// Sayı gibi görünen bir parçadaki OCR harf karışıklıklarını düzeltir (*34,5O → *34,50).
+String _fixDigits(String token) {
+  if (!RegExp(r'^[*\-]?[\dOoIlSB.,]+$').hasMatch(token)) return token;
+  if (RegExp(r'\d').allMatches(token).length < 2) return token;
+  return token
+      .replaceAll(RegExp('[Oo]'), '0')
+      .replaceAll(RegExp('[Il]'), '1')
+      .replaceAll('S', '5')
+      .replaceAll('B', '8');
+}
+
+final _amountAtEnd = RegExp(
+  r'(?:^|\s)(\*?\s?-?\s?\*?\d{1,3}(?:\.\d{3})*,\d{2}|\*?-?\d+\.\d{2})\s*(?:TL|₺)?$',
+);
+final _qtyRow = RegExp(
+  r'^(\d+(?:[.,]\d{1,3})?)\s*(?:AD|ADET|KG|GR|LT|L)?\.?\s*[Xx*]\s*\*?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+\.\d{2})\b',
+);
+final _kdvToken = RegExp(r'\(?%\s?\d{1,2}\)?|\bKDV\s*%?\s?\d{1,2}\b', caseSensitive: false);
+final _barcodePrefix = RegExp(r'^\d{8,14}\s+');
+final _trailingQty = RegExp(r'\s+(\d{1,2})\s*(?:AD|ADET)\.?$', caseSensitive: false);
+final _leadingQty = RegExp(r'^(\d{1,2})\s*(?:AD|ADET|X)\.?\s+', caseSensitive: false);
+
+const _headerKeys = [
+  'TARIH', 'SAAT', 'FIS NO', 'FIS', 'Z NO', 'EKU', 'VKN', 'V.D', 'VD:', 'VERGI', 'MERSIS',
+  'TEL', 'KASIYER', 'MASA', 'ADISYON', 'GARSON', 'TCKN', 'BELGE', 'ETTN',
+];
+const _paymentKeys = [
+  'NAKIT', 'KREDI', 'KART', 'PARA USTU', 'ODENEN', 'BANKA', 'PROVIZYON', 'ONAY', 'POS',
+];
+
+class _Row {
+  _Row(this.raw) {
+    final cleaned = raw
+        .replaceAllMapped(RegExp(r'(\d)\s*([,.])\s*(\d{2})\b'), (m) => '${m[1]}${m[2]}${m[3]}')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    // Son parçadaki OCR harf hatalarını düzelt
+    final tokens = cleaned.split(' ');
+    if (tokens.isNotEmpty) {
+      final fixed = _fixDigits(tokens.last);
+      fixedDigits = fixed != tokens.last;
+      tokens[tokens.length - 1] = fixed;
+    }
+    text = tokens.join(' ');
+
+    final m = _amountAtEnd.firstMatch(text);
+    if (m != null) {
+      final token = m.group(1)!.replaceAll(RegExp(r'[\s*]'), '');
+      amount = parseTurkishAmount(token);
+      label = text.substring(0, m.start).trim();
+    } else {
+      label = text;
+    }
+    key = foldKeyword(label);
+  }
+
+  final String raw;
+  late final String text;
+  late final String label; // tutar çıkarılmış metin
+  late final String key; // anahtar kelime karşılaştırması için
+  int? amount;
+  bool fixedDigits = false;
+
+  bool get hasLetters => RegExp(r'[A-Za-zÇĞİÖŞÜçğıöşü]{2,}').hasMatch(label);
+  bool has(String k) => RegExp('(^|[^A-Z])${RegExp.escape(k)}').hasMatch(key);
+  bool startsWith(String k) => key.startsWith(k);
+}
+
+class _MutableItem {
+  _MutableItem(this.name, this.lineTotal, this.qty, this.unitPrice, this.confidence);
+
+  String name;
+  int lineTotal;
+  double qty;
+  int unitPrice;
+  double confidence;
+
+  ReceiptItem freeze() => ReceiptItem(
+        name: name,
+        lineTotalKurus: lineTotal,
+        qty: qty,
+        unitPriceKurus: unitPrice,
+        confidence: confidence,
+      );
+}
+
+class _RowParser {
+  _RowParser(List<String> raw)
+      : rows = [for (final r in raw) if (r.trim().isNotEmpty) _Row(r)];
+
+  final List<_Row> rows;
+  final items = <_MutableItem>[];
+  final warnings = <String>[];
+  String? merchant;
+  int? total;
+  int discount = 0;
+  int service = 0;
+
+  ({double qty, int unit})? pendingQty;
+  bool afterTotal = false;
+  bool totalOnNextRow = false;
+  bool lastWasItem = false;
+
+  ParsedReceipt run() {
+    for (final row in rows) {
+      _handle(row);
+    }
+    if (items.isEmpty) warnings.add('Fişte kalem bulunamadı');
+    if (total == null) warnings.add('Fiş toplamı okunamadı');
+
+    final receipt = ParsedReceipt(
+      merchant: merchant,
+      items: [for (final i in items) i.freeze()],
+      totalKurus: total,
+      discountKurus: discount,
+      serviceKurus: service,
+      warnings: warnings,
+    );
+    final diff = receipt.mismatchKurus;
+    if (diff != null && diff != 0) {
+      warnings.add(
+        'Kalemlerin toplamı fiş toplamından ${formatKurus(diff.abs())} TL '
+        '${diff > 0 ? 'eksik' : 'fazla'}',
+      );
+    }
+    return receipt;
+  }
+
+  void _handle(_Row row) {
+    final wasItem = lastWasItem;
+    lastWasItem = false;
+
+    // TOPLAM yazısı ile tutar ayrı satırlara düştüyse
+    if (totalOnNextRow) {
+      totalOnNextRow = false;
+      if (row.amount != null && !row.hasLetters) {
+        total = row.amount;
+        return;
+      }
+    }
+    if (afterTotal) return; // ödeme bilgileri, para üstü vb.
+
+    if (row.has('TOPKDV') || row.has('TOPLAM KDV') || row.startsWith('KDV')) return;
+    if (row.has('ARA TOPLAM') || row.has('ARATOPLAM')) return;
+    if (row.startsWith('TOPLAM') || row.startsWith('GENEL TOPLAM') || row.key == 'TOP') {
+      afterTotal = true;
+      if (row.amount != null) {
+        total = row.amount!.abs();
+      } else {
+        totalOnNextRow = true;
+      }
+      return;
+    }
+
+    if (row.amount != null &&
+        (row.has('INDIRIM') || row.has('ISKONTO') || row.has('KAMPANYA'))) {
+      final value = row.amount!.abs();
+      // Kalemin hemen altındaki indirim o kaleme aittir (market fişlerinde yaygın)
+      if (wasItem && items.last.lineTotal >= value) {
+        items.last.lineTotal -= value;
+        items.last.confidence = items.last.confidence.clamp(0, 0.9);
+      } else {
+        discount += value;
+      }
+      return;
+    }
+    if (row.amount != null &&
+        (row.has('SERVIS') || row.has('SERVICE') || row.has('HIZMET') || row.has('BAHSIS'))) {
+      service += row.amount!.abs();
+      return;
+    }
+
+    if (_paymentKeys.any(row.has)) return;
+
+    // Miktar satırı: "2 AD X 12,50" / "0,745 KG X 49,90"
+    final q = _qtyRow.firstMatch(row.text);
+    if (q != null) {
+      final rest = row.text.substring(q.end).replaceAll(_amountAtEnd, '').trim();
+      if (!RegExp(r'[A-Za-zÇĞİÖŞÜçğıöşü]{3,}').hasMatch(rest)) {
+        final qty = double.tryParse(q.group(1)!.replaceAll(',', '.'));
+        final unit = parseTurkishAmount(q.group(2)!);
+        if (qty != null && unit != null) pendingQty = (qty: qty, unit: unit);
+        return;
+      }
+    }
+
+    if (row.amount == null) {
+      if (merchant == null && items.isEmpty && row.hasLetters && !_isHeader(row)) {
+        merchant = row.label;
+      }
+      return;
+    }
+    if (_isHeader(row) || !row.hasLetters || row.amount! <= 0) return;
+
+    _addItem(row);
+    lastWasItem = true;
+  }
+
+  bool _isHeader(_Row row) => _headerKeys.any(row.has);
+
+  void _addItem(_Row row) {
+    var name = row.label.replaceAll(_kdvToken, '').replaceFirst(_barcodePrefix, '').trim();
+    var qty = 1.0;
+    var unit = row.amount!;
+    var confidence = row.fixedDigits ? 0.8 : 1.0;
+
+    final pending = pendingQty;
+    pendingQty = null;
+    final inlineTrailing = _trailingQty.firstMatch(name);
+    final inlineLeading = _leadingQty.firstMatch(name);
+    if (pending != null) {
+      qty = pending.qty;
+      unit = pending.unit;
+      // qty × birim fiyat ≈ satır tutarı (tartılı ürünlerde ±1 kuruş yuvarlama)
+      final expected = (qty * unit).round();
+      if ((expected - row.amount!).abs() > 1) confidence = 0.6;
+    } else if (inlineTrailing != null || inlineLeading != null) {
+      final m = (inlineTrailing ?? inlineLeading)!;
+      qty = double.parse(m.group(1)!);
+      name = name.replaceFirst(m.group(0)!, inlineLeading != null ? '' : '').trim();
+      if (qty > 0) unit = (row.amount! / qty).round();
+    }
+
+    name = name.replaceAll(RegExp(r'\s{2,}'), ' ').trim();
+    if (name.length < 2) confidence = confidence.clamp(0, 0.5);
+    items.add(_MutableItem(name, row.amount!, qty, unit, confidence));
+  }
+}
