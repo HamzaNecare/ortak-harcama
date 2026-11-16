@@ -76,3 +76,16 @@ class Api:
 @pytest.fixture
 def api(client) -> Api:
     return Api(client)
+
+
+@pytest.fixture
+def trio(api):
+    """Ayşe'nin kurduğu, Can ve Ece'nin katıldığı grup."""
+    ayse, can, ece = (api.register(name=n) for n in ("Ayşe", "Can", "Ece"))
+    g = api.client.post("/groups", json={"name": "Ev"}, headers=api.auth(ayse)).json()
+    for u in (can, ece):
+        api.client.post(
+            "/groups/join", json={"invite_code": g["invite_code"]}, headers=api.auth(u)
+        )
+    ids = {name: body["user"]["id"] for name, body in (("ayse", ayse), ("can", can), ("ece", ece))}
+    return {"api": api, "group": g, "ayse": ayse, "can": can, "ece": ece, "id": ids}

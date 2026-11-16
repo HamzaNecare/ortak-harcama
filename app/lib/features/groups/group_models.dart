@@ -11,6 +11,7 @@ class GroupSummary {
     required this.name,
     required this.memberCount,
     required this.myRole,
+    this.myNetKurus = 0,
   });
 
   final String id;
@@ -18,11 +19,15 @@ class GroupSummary {
   final int memberCount;
   final MemberRole myRole;
 
+  /// Pozitif: alacaklı, negatif: borçlu.
+  final int myNetKurus;
+
   factory GroupSummary.fromJson(Map<String, dynamic> json) => GroupSummary(
         id: json['id'] as String,
         name: json['name'] as String,
         memberCount: json['member_count'] as int,
         myRole: MemberRole.fromApi(json['my_role'] as String),
+        myNetKurus: json['my_net_kurus'] as int,
       );
 }
 

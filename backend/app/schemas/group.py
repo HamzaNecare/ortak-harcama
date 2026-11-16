@@ -32,6 +32,7 @@ class GroupSummary(BaseModel):
     name: str
     member_count: int
     my_role: MemberRole
+    my_net_kurus: int  # pozitif: alacaklı, negatif: borçlu
     created_at: datetime
 
 

@@ -11,6 +11,7 @@ from app.core.db import DbSession
 from app.models import Group, GroupMember, User
 from app.models.enums import MemberRole
 from app.schemas.group import GroupCreate, GroupDetail, GroupSummary, JoinIn, MemberOut
+from app.services.ledger import my_net_by_group
 from app.services.membership import require_membership
 
 router = APIRouter(prefix="/groups", tags=["gruplar"])
@@ -71,9 +72,15 @@ def list_groups(user: CurrentUser, db: DbSession) -> list[GroupSummary]:
         .where(GroupMember.user_id == user.id)
         .order_by(Group.created_at.desc(), Group.name)
     ).all()
+    nets = my_net_by_group(db, user.id, [g.id for g, _, _ in rows])
     return [
         GroupSummary(
-            id=g.id, name=g.name, member_count=n, my_role=role, created_at=g.created_at
+            id=g.id,
+            name=g.name,
+            member_count=n,
+            my_role=role,
+            my_net_kurus=nets[g.id],
+            created_at=g.created_at,
         )
         for g, role, n in rows
     ]

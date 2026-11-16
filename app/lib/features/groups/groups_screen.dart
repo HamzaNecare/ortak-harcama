@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../widgets/text_prompt_dialog.dart';
 import '../auth/auth_controller.dart';
+import '../balances/balance_widgets.dart';
 import '../system/health.dart';
 import 'group_models.dart';
 import 'groups_repository.dart';
@@ -118,7 +119,11 @@ class _GroupList extends StatelessWidget {
         return ListTile(
           leading: CircleAvatar(child: Text(g.name.characters.first.toUpperCase())),
           title: Text(g.name),
-          subtitle: Text('${g.memberCount} üye'),
+          subtitle: Text(
+            g.myNetKurus == 0
+                ? '${g.memberCount} üye'
+                : '${g.memberCount} üye · ${netLabel(g.myNetKurus)}',
+          ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.push('/groups/${g.id}'),
         );

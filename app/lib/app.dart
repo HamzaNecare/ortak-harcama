@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/register_screen.dart';
+import 'features/balances/balances_screen.dart';
 import 'features/expenses/add_expense_screen.dart';
 import 'features/expenses/expense_detail_screen.dart';
 import 'features/groups/group_detail_screen.dart';
@@ -41,6 +42,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/groups/:id',
         builder: (_, state) => GroupDetailScreen(groupId: state.pathParameters['id']!),
         routes: [
+          GoRoute(
+            path: 'balances',
+            builder: (_, state) => BalancesScreen(groupId: state.pathParameters['id']!),
+          ),
           GoRoute(
             path: 'expenses/new',
             builder: (_, state) => AddExpenseScreen(groupId: state.pathParameters['id']!),

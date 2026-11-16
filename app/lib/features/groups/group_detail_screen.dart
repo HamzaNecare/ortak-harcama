@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/money.dart';
+import '../balances/balance_widgets.dart';
+import '../balances/balances.dart';
 import '../expenses/expenses_repository.dart';
 import 'group_models.dart';
 import 'groups_repository.dart';
@@ -36,7 +38,7 @@ class GroupDetailScreen extends ConsumerWidget {
           ? FloatingActionButton.extended(
               onPressed: () async {
                 final added = await context.push<bool>('/groups/$groupId/expenses/new');
-                if (added == true) ref.invalidate(groupExpensesProvider(groupId));
+                if (added == true) refreshGroupMoney(ref, groupId);
               },
               icon: const Icon(Icons.add),
               label: const Text('Harcama ekle'),
@@ -57,6 +59,8 @@ class _DetailBody extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        MyBalanceCard(groupId: group.id),
+        const SizedBox(height: 16),
         _InviteCard(code: group.inviteCode),
         const SizedBox(height: 24),
         Text('Üyeler (${group.members.length})', style: theme.textTheme.titleMedium),
@@ -115,7 +119,7 @@ class _ExpensesSection extends ConsumerWidget {
                   onTap: () async {
                     final deleted =
                         await context.push<bool>('/groups/$groupId/expenses/${e.id}');
-                    if (deleted == true) ref.invalidate(groupExpensesProvider(groupId));
+                    if (deleted == true) refreshGroupMoney(ref, groupId);
                   },
                 ),
             ],

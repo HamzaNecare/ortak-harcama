@@ -5,6 +5,7 @@ import 'package:ortak_harcama/core/api_client.dart';
 import 'package:ortak_harcama/core/token_storage.dart';
 import 'package:ortak_harcama/features/auth/auth_models.dart';
 import 'package:ortak_harcama/features/auth/auth_repository.dart';
+import 'package:ortak_harcama/features/balances/balances.dart';
 import 'package:ortak_harcama/features/expenses/expense_models.dart';
 import 'package:ortak_harcama/features/expenses/expenses_repository.dart';
 import 'package:ortak_harcama/features/expenses/split.dart';
@@ -165,11 +166,30 @@ class FakeExpensesRepository implements ExpensesRepository {
       _details.removeWhere((d) => d.id == expenseId);
 }
 
+class FakeBalancesRepository implements BalancesRepository {
+  FakeBalancesRepository([this.balances = const GroupBalances(
+    myNetKurus: 0,
+    members: [],
+    simplified: [],
+    pairwise: [],
+  )]);
+
+  GroupBalances balances;
+  int calls = 0;
+
+  @override
+  Future<GroupBalances> get(String groupId) async {
+    calls++;
+    return balances;
+  }
+}
+
 /// Sahte depolarla uygulamanın tamamını kurar.
 Widget testApp({
   String? token,
   FakeGroupsRepository? groups,
   FakeExpensesRepository? expenses,
+  FakeBalancesRepository? balances,
   MemoryTokenStorage? storage,
 }) {
   return ProviderScope(
@@ -178,6 +198,7 @@ Widget testApp({
       authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
       groupsRepositoryProvider.overrideWithValue(groups ?? FakeGroupsRepository()),
       expensesRepositoryProvider.overrideWithValue(expenses ?? FakeExpensesRepository()),
+      balancesRepositoryProvider.overrideWithValue(balances ?? FakeBalancesRepository()),
       backendHealthProvider.overrideWith(
         (ref) async => const BackendHealth(apiOk: true, databaseOk: true),
       ),
