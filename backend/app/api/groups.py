@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser
 from app.core.db import DbSession
+from app.core.ratelimit import limiter
 from app.models import Group, GroupMember, User
 from app.models.enums import MemberRole
 from app.schemas.group import GroupCreate, GroupDetail, GroupSummary, JoinIn, MemberOut
@@ -95,6 +96,7 @@ def get_group(group_id: uuid.UUID, user: CurrentUser, db: DbSession) -> GroupDet
 @router.post("/join")
 def join_group(body: JoinIn, user: CurrentUser, db: DbSession) -> GroupDetail:
     """Davet koduyla katılma. Zaten üyeyse hata vermez (idempotent)."""
+    limiter.hit("join-user", str(user.id))  # davet kodu tahminine karşı
     group = db.scalar(select(Group).where(Group.invite_code == body.invite_code))
     if group is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Davet kodu geçersiz")

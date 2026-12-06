@@ -17,6 +17,11 @@ build/
 .flutter-plugins-dependencies
 pubspec_overrides.yaml
 
+# Android sürüm imzası (anahtar ve şifreleri asla repoya girmez)
+app/android/key.properties
+*.jks
+*.keystore
+
 # Firebase anahtarları (repoya eklenmez)
 google-services.json
 GoogleService-Info.plist
@@ -30,3 +35,7 @@ dataset/raw/
 *.iml
 .DS_Store
 Thumbs.db
+
+# Değerlendirme çıktıları (yeniden üretilebilir; raporlar eval/results altında tutulur)
+eval/ocr/
+eval/synthetic/

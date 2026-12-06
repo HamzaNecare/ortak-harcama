@@ -15,7 +15,17 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.core.ratelimit import limiter
 from app.main import app
+
+
+@pytest.fixture(autouse=True)
+def _no_rate_limit(monkeypatch):
+    """Testler aynı IP'den çok sayıda kayıt açar; sınırlar yalnızca kendi testlerinde açılır."""
+    monkeypatch.setattr(get_settings(), "rate_limit_enabled", False)
+    limiter.reset()
+    yield
+    limiter.reset()
 
 
 @pytest.fixture(scope="session")
