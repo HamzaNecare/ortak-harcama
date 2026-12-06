@@ -76,6 +76,19 @@ Android emülatöründe veya telefonda test edilir.
 **iOS:** iPhone derlemesi macOS + Xcode gerektirir; birincil hedef Android'dir.
 Mac erişimi olursa aynı kod tabanı `flutter run` ile iPhone'da çalışır.
 
+### 4. Telefondan web ile deneme (iPhone dahil)
+Uygulama ve API tek adresten sunulur ([scripts/dev_proxy.py](scripts/dev_proxy.py): `/` → web derlemesi,
+`/api` → FastAPI), böylece tünel adresi değişse de yeniden derleme gerekmez:
+```bash
+cd app && flutter build web --dart-define=API_BASE_URL=same-origin
+python scripts/dev_proxy.py --port 8080          # arka uç ayrıca 127.0.0.1:8000'de çalışırken
+cloudflared tunnel --no-autoupdate --url http://localhost:8080   # https://….trycloudflare.com verir
+```
+Aynı Wi-Fi'da tünelsiz `http://<bilgisayar-ip>:8080` de olur; ama düz HTTP'de tarayıcı güvenli depoyu
+(Web Crypto) vermez, oturum yalnızca bellekte tutulur ve sayfa yenilenince yeniden giriş gerekir.
+Sunucu internete açılacaksa `backend/.env` içinde `JWT_SECRET` ve `PAYMENT_WEBHOOK_SECRET` rastgele olmalı.
+Kamera/OCR web'de kapalıdır.
+
 ## Testler
 ```bash
 cd backend && .venv/Scripts/pytest -q          # Postgres açıksa şema testleri de koşar
