@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'amount.dart';
 import 'models.dart';
 
@@ -25,25 +27,53 @@ class ReceiptParser {
 
 // ----------------------------------------------------------------- satır gruplama
 
-/// Dikey merkezleri, satır yüksekliğinin yarısından yakın olan parçaları aynı satıra koyar.
-List<String> groupIntoRows(List<OcrLine> lines) {
-  final parts = lines.where((l) => l.text.trim().isNotEmpty).toList()
+/// Fotoğrafın eğikliğini tahmin eder: satırlar boyunca y'nin x'e göre değişimi (dy/dx).
+///
+/// Fişteki sola dayalı satırların SOL KENARLARI dikey bir çizgi oluşturur; fotoğraf
+/// θ kadar dönmüşse bu çizgi dx/dy = −tanθ eğimini alır, yatay satırlar ise
+/// dy/dx = tanθ eğimiyle kayar. Eğim, ardışık sol-kenar noktaları arasındaki
+/// eğimlerin ORTANCASI ile bulunur (ortalanmış başlıklar gibi aykırı değerlere dayanıklı).
+double estimateSkew(List<OcrLine> parts, double lineHeight) {
+  if (parts.length < 4) return 0;
+  final minLeft = parts.map((p) => p.left).reduce(min);
+  // Sol sütun: sol kenarı en soldakine birkaç satır yüksekliği kadar yakın olanlar
+  final column = parts.where((p) => p.left <= minLeft + 3 * lineHeight).toList()
     ..sort((a, b) => a.centerY.compareTo(b.centerY));
+  final slopes = <double>[];
+  for (var i = 1; i < column.length; i++) {
+    final dy = column[i].centerY - column[i - 1].centerY;
+    if (dy < lineHeight * 0.8) continue;
+    slopes.add((column[i].left - column[i - 1].left) / dy);
+  }
+  if (slopes.length < 3) return 0;
+  slopes.sort();
+  final dxPerDy = slopes[slopes.length ~/ 2];
+  return (-dxPerDy).clamp(-0.15, 0.15); // ≈ ±8,5°'den fazlası güvenilmez
+}
+
+/// OCR parçalarını fiş satırlarına toplar: eğiklik düzeltilmiş dikey merkezleri,
+/// satır yüksekliğinin yarısından yakın olan parçalar aynı satıra konur.
+List<String> groupIntoRows(List<OcrLine> lines) {
+  final parts = lines.where((l) => l.text.trim().isNotEmpty).toList();
   if (parts.isEmpty) return const [];
 
   final heights = parts.map((l) => l.height).toList()..sort();
-  final tolerance = heights[heights.length ~/ 2] * 0.5;
+  final lineHeight = heights[heights.length ~/ 2];
+  final tolerance = lineHeight * 0.5;
+  final skew = estimateSkew(parts, lineHeight);
+  double y(OcrLine l) => l.centerY - skew * (l.left + l.right) / 2;
 
+  parts.sort((a, b) => y(a).compareTo(y(b)));
   final rows = <List<OcrLine>>[];
   final centers = <double>[];
   for (final part in parts) {
-    if (rows.isNotEmpty && (part.centerY - centers.last).abs() <= tolerance) {
+    if (rows.isNotEmpty && (y(part) - centers.last).abs() <= tolerance) {
       rows.last.add(part);
       final n = rows.last.length;
-      centers[centers.length - 1] = (centers.last * (n - 1) + part.centerY) / n;
+      centers[centers.length - 1] = (centers.last * (n - 1) + y(part)) / n;
     } else {
       rows.add([part]);
-      centers.add(part.centerY);
+      centers.add(y(part));
     }
   }
   return [

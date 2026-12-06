@@ -6,4 +6,5 @@ library;
 
 export 'src/amount.dart';
 export 'src/models.dart';
-export 'src/parser.dart' show ReceiptParser, foldKeyword, groupIntoRows;
+export 'src/evaluation.dart';
+export 'src/parser.dart' show ReceiptParser, estimateSkew, foldKeyword, groupIntoRows;

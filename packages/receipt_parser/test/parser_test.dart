@@ -149,6 +149,32 @@ T0PLAM  *47,OO
       return [...left, ...right]; // bloklar sırayla
     }
 
+    /// Fotoğraf θ kadar döndürülmüş gibi kutuları kaydırır (sağdaki fiyatlar aşağı iner).
+    List<OcrLine> rotate(List<OcrLine> lines, double tan) => [
+          for (final l in lines)
+            OcrLine(
+              text: l.text,
+              left: l.left - tan * l.top,
+              right: l.right - tan * l.top,
+              top: l.top + tan * (l.left + l.right) / 2,
+              bottom: l.bottom + tan * (l.left + l.right) / 2,
+            ),
+        ];
+
+    for (final tan in [-0.06, -0.035, 0.035, 0.06]) {
+      test('eğik fotoğraf (eğim $tan) aynı sonucu verir', () {
+        final fromText = parser.parseText(marketReceipt);
+        final rotated = rotate(simulateMlKit(marketReceipt), tan);
+        expect(parser.parseOcr(rotated).toJson(), fromText.toJson());
+      });
+    }
+
+    test('eğiklik tahmini', () {
+      final rotated = rotate(simulateMlKit(marketReceipt), 0.04);
+      expect(estimateSkew(rotated, 22), closeTo(0.04, 0.01));
+      expect(estimateSkew(simulateMlKit(marketReceipt), 22), closeTo(0, 0.01));
+    });
+
     test('ayrı bloklar doğru satırlarda birleştirilir', () {
       final rows = groupIntoRows(simulateMlKit('SU      10,00\nEKMEK   15,00\nTOPLAM  25,00'));
       expect(rows, ['SU 10,00', 'EKMEK 15,00', 'TOPLAM 25,00']);
