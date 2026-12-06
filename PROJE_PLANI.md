@@ -12,9 +12,13 @@
 | 3 — Harcama + bölüşme | ✅ | Eşit/oransal/ürün bazında; 3×1.000 özellik testi; Python↔Dart 206 ortak vektör |
 | 4 — Bakiye + sadeleştirme | ✅ | n ≤ 15 kesin DP, kaba kuvvetle doğrulandı; asıl/sadeleştirilmiş görünüm |
 | 5 — Veri seti + kamera | 🟡 | Kamera/galeri + cihazda ML Kit hazır, emülatörde doğrulandı; ilk debug APK derlendi (M1). **Gerçek fiş veri seti (≥50) kullanıcıda** |
-| 6 — Ayrıştırıcı | 🟡 öne alındı | Kural tabanlı ayrıştırıcı + konuma göre satır gruplama hazır (sentetik fişlerle); gerçek fişlerle ayar bekliyor |
+| 6 — Ayrıştırıcı + değerlendirme | 🟡 | Ayrıştırıcı + eğiklik düzeltmeli satır gruplama; cihazda değerlendirme düzeni (`eval/run_mlkit_eval.sh`). 12 sentetik fişte toplam %100, satır %96,6. **Gerçek fişlerle ölçüm bekliyor** |
 | 7 — Düzeltme ekranı | 🟡 kısmen | Fişten taslak, belirsiz kalem vurgusu, toplam kontrolü + zorunlu onay hazır; kamera ve Tesseract yedeği bekliyor |
-| 8–13 | — | |
+| 8 — OCR iyileştirme | ⏳ | Gerçek veri setiyle hata analizi |
+| 9 — Ödeme arka ucu | ✅ öne alındı | Simüle banka (HMAC imzalı bildirim), idempotentlik, advisory lock, zaman aşımı; 13 işlevsel + 4 eşzamanlılık testi (20 paralel istek), mutasyonla doğrulandı |
+| 10 — Ödeme arayüzü + bildirim | 🟡 kısmen | Ödeme arayüzü hazır: "Öde" → kısmi/tam tutar → "SİMÜLASYON" etiketli simüle banka onayı → durum takibi (3 sn'de bir ve uygulama ön plana dönünce sorgu), ödeme geçmişi. Yanıt kaybolursa aynı anahtarla yeniden deneme (mutasyonla doğrulandı); 7 widget testi, gerçek arka uçla uçtan uca denendi. **FCM bildirimleri bekliyor** |
+| 11 — Güvenlik + yayın | 🟡 kısmen | İstek sınırları (giriş IP+e-posta, kayıt, katılma, ödeme), güvenlik başlıkları, üretimde varsayılan anahtarla açılmama, /docs kapalı; OWASP API Top 10 + KVKK listesi (`docs/guvenlik.md`); üretim Docker imajı (root olmayan) doğrulandı; sürüm imzası ayarı; sürüm APK'sı (R8 kurallarıyla) derlendi ve emülatörde açıldı. **Barındırma hesabı + gerçek dağıtım ve 2 kişilik pilot bekliyor** |
+| 12–13 | — | |
 
 ---
 
@@ -90,7 +94,7 @@ Bitirme/
 | `item_assignments` | item_id, user_id, weight — ürünü kim(ler) paylaşıyor |
 | `expense_shares` | expense_id, user_id, share_kurus — **hesaplanmış nihai paylar** |
 | `receipts` | id, uploader_id, engine (MLKIT/TESSERACT), raw_lines(JSON), parse_ms, image_deleted_at |
-| `payments` | id, group_id, from_user, to_user, amount_kurus, status (PENDING/SUCCEEDED/FAILED), **idempotency_key UNIQUE**, provider_ref, created_at, updated_at |
+| `payments` | id, group_id, from_user, to_user, amount_kurus, status (PENDING/SUCCEEDED/FAILED), idempotency_key + request_hash — **UNIQUE(from_user, idempotency_key)**, provider_ref UNIQUE, failure_reason, created_at, updated_at |
 | `payment_events` | id, payment_id, provider_event_id **UNIQUE**, type, payload, received_at |
 | `device_tokens` | user_id, fcm_token, platform |
 

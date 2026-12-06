@@ -9,7 +9,8 @@ packages/receipt_parser/ Saf Dart fiş ayrıştırıcı (uygulama + değerlendir
 backend/                 FastAPI + PostgreSQL arka ucu
 dataset/                 Karartılmış fiş görüntüleri (images/) ve etiketleri (labels/)
 eval/                    OCR değerlendirme betikleri ve sonuçları
-docs/                    Rapor, diyagramlar, test protokolleri
+docs/                    Güvenlik kontrol listesi, dağıtım, rapor
+scripts/                 Geliştirme yardımcıları (Docker başlatma, APK imza anahtarı)
 ```
 
 ## Gereksinimler
@@ -22,6 +23,18 @@ docs/                    Rapor, diyagramlar, test protokolleri
 - Python 3.12+
 - Docker Desktop
 
+### OCR değerlendirmesi (cihazda ML Kit)
+Gerçek fişler `dataset/images` + `dataset/labels` altındayken, emülatör ya da USB'li telefon bağlıyken:
+```bash
+bash eval/run_mlkit_eval.sh
+```
+Rapor `eval/results/` altına yazılır (toplam doğruluğu ≥%90, satır doğruluğu ≥%75 hedefleriyle).
+Ardışık düzeni sentetik fişlerle denemek için:
+```bash
+python eval/make_synthetic_receipts.py --out eval/synthetic --count 12
+IMAGES=eval/synthetic/images LABELS=eval/synthetic/labels RUN=synthetic bash eval/run_mlkit_eval.sh
+```
+
 ### Cihazda ML Kit testi
 ```bash
 cd app && flutter test integration_test/ocr_on_device_test.dart -d emulator-5554
@@ -32,6 +45,10 @@ cd app && flutter test integration_test/ocr_on_device_test.dart -d emulator-5554
 ### 1. Veritabanı
 ```bash
 docker compose up -d --wait db
+```
+Docker Desktop açılmıyorsa (4.43'teki kilitli soket hatası) bunun yerine:
+```bash
+powershell -ExecutionPolicy Bypass -File scripts/start-dev.ps1
 ```
 
 ### 2. Arka uç
@@ -66,6 +83,10 @@ cd packages/receipt_parser && dart test
 cd app && flutter test
 ```
 
+## Dağıtım ve güvenlik
+- Sunucuyu internete açma ve imzalı sürüm APK'sı: [docs/dagitim.md](docs/dagitim.md)
+- OWASP API Top 10 + KVKK kontrol listesi ve ilgili testler: [docs/guvenlik.md](docs/guvenlik.md)
+
 ## Sözleşmeler
 - **Para:** her yerde kuruş cinsinden tamsayı (`int` / `BIGINT`). `float`/`double` kullanılmaz.
 - **Bölüşme motoru iki dilde:** sunucu ([split.py](backend/app/services/split.py)) asıl hesabı yapar,
@@ -76,3 +97,5 @@ cd app && flutter test
 - **Şema değişikliği:** model güncelle → `alembic revision --autogenerate -m "..."` → oluşan dosyayı gözden geçir → `alembic upgrade head`.
 - **Fiş görüntüleri:** ham fotoğraflar `dataset/raw/` altında kalır (git'e girmez); yalnızca kişisel bilgileri karartılmış hâller `dataset/images/` altına konur.
 - **Ödeme:** gerçek para transferi yoktur; tüm ödeme ekranları "SİMÜLASYON" etiketlidir (6493 sayılı Kanun).
+  Uygulama her ödeme GİRİŞİMİ için bir `Idempotency-Key` üretir; ağ hatasından sonra "Tekrar dene"
+  aynı anahtarı gönderir (sunucu ikinci ödeme açmaz), tutar değişirse yeni anahtar üretilir.
