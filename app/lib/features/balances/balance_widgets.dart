@@ -52,7 +52,12 @@ class MyBalanceCard extends ConsumerWidget {
                 for (final t in value.simplified)
                   if (t.debtor.userId == meId)
                     _line(context, Icons.arrow_upward, '${t.creditor.name} kişisine öde',
-                        t.amountKurus)
+                        t.amountKurus,
+                        action: FilledButton.tonal(
+                          onPressed: () =>
+                              context.push('/groups/$groupId/pay/${t.creditor.userId}'),
+                          child: const Text('Öde'),
+                        ))
                   else if (t.creditor.userId == meId)
                     _line(context, Icons.arrow_downward, '${t.debtor.name} sana ödeyecek',
                         t.amountKurus),
@@ -83,7 +88,9 @@ class MyBalanceCard extends ConsumerWidget {
     );
   }
 
-  Widget _line(BuildContext context, IconData icon, String text, int amount) => Padding(
+  Widget _line(BuildContext context, IconData icon, String text, int amount,
+          {Widget? action}) =>
+      Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           children: [
@@ -94,6 +101,7 @@ class MyBalanceCard extends ConsumerWidget {
               padding: const EdgeInsets.only(right: 8),
               child: Text(formatTl(amount), style: Theme.of(context).textTheme.bodyLarge),
             ),
+            ?action,
           ],
         ),
       );

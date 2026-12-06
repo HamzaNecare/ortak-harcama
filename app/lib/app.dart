@@ -11,6 +11,8 @@ import 'features/expenses/add_expense_screen.dart';
 import 'features/expenses/expense_detail_screen.dart';
 import 'features/groups/group_detail_screen.dart';
 import 'features/groups/groups_screen.dart';
+import 'features/payments/pay_screen.dart';
+import 'features/payments/payment_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   // Oturum durumu değişince yönlendirme kuralları yeniden değerlendirilir.
@@ -48,6 +50,20 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (_, state) => BalancesScreen(groupId: state.pathParameters['id']!),
           ),
           GoRoute(
+            path: 'pay/:to',
+            builder: (_, state) => PayScreen(
+              groupId: state.pathParameters['id']!,
+              toUserId: state.pathParameters['to']!,
+            ),
+          ),
+          GoRoute(
+            path: 'payments/:pid',
+            builder: (_, state) => PaymentScreen(
+              groupId: state.pathParameters['id']!,
+              paymentId: state.pathParameters['pid']!,
+            ),
+          ),
+          GoRoute(
             path: 'expenses/new',
             builder: (_, state) => AddExpenseScreen(
               groupId: state.pathParameters['id']!,
@@ -63,7 +79,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      // Hafta 5+: /receipt/scan, /receipt/review ; Hafta 10: /pay/:id
     ],
   );
 });

@@ -16,7 +16,8 @@ const _balances = GroupBalances(
   myNetKurus: -13000,
   members: [
     MemberBalance(person: _can, paidKurus: 30000, shareKurus: 13000, netKurus: 17000),
-    MemberBalance(person: _ece, paidKurus: 9000, shareKurus: 13000, netKurus: -4000),
+    MemberBalance(
+        person: _ece, paidKurus: 9000, shareKurus: 13000, netKurus: -4000, sentKurus: 1000),
     MemberBalance(person: _me, paidKurus: 0, shareKurus: 13000, netKurus: -13000),
   ],
   simplified: [
@@ -82,6 +83,9 @@ void main() {
     expect(find.text('+170,00 ₺'), findsOneWidget);
     expect(find.text('−130,00 ₺'), findsOneWidget);
     expect(find.text('Ayşe (sen)'), findsOneWidget);
+    // Ödeme yapan kişinin dökümünde ödemeler ayrı satırda
+    expect(find.textContaining('Ödemeler: gönderdiği 10,00 ₺ · aldığı 0,00 ₺'), findsOneWidget);
+    expect(find.textContaining('Harcamalar: ödediği 300,00 ₺'), findsOneWidget);
   });
 
   testWidgets('harcama eklenince bakiye yeniden yüklenir', (tester) async {

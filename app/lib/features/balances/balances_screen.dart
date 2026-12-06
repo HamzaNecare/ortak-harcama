@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/money.dart';
 import '../auth/auth_controller.dart';
+import '../payments/payment_widgets.dart';
+import '../payments/payments_repository.dart';
 import 'balance_widgets.dart';
 import 'balances.dart';
 
@@ -30,7 +33,10 @@ class _BalancesScreenState extends ConsumerState<BalancesScreen> {
       appBar: AppBar(title: const Text('Grubun hesabı')),
       body: switch (balances) {
         AsyncData(:final value) => RefreshIndicator(
-            onRefresh: () => ref.refresh(groupBalancesProvider(widget.groupId).future),
+            onRefresh: () {
+              ref.invalidate(groupPaymentsProvider(widget.groupId));
+              return ref.refresh(groupBalancesProvider(widget.groupId).future);
+            },
             child: _content(context, value, meId),
           ),
         AsyncError(:final error) => Center(child: Text(error.toString())),
@@ -87,10 +93,15 @@ class _BalancesScreenState extends ConsumerState<BalancesScreen> {
                               ? const TextStyle(fontWeight: FontWeight.w600)
                               : null,
                         ),
-                        trailing: Text(
-                          formatTl(t.amountKurus),
-                          style: theme.textTheme.bodyLarge,
-                        ),
+                        subtitle: Text(formatTl(t.amountKurus)),
+                        trailing: _view == _View.simplified && t.debtor.userId == meId
+                            ? FilledButton.tonal(
+                                onPressed: () => context.push(
+                                  '/groups/${widget.groupId}/pay/${t.creditor.userId}',
+                                ),
+                                child: const Text('Öde'),
+                              )
+                            : null,
                       ),
                   ],
                 ),
@@ -105,9 +116,11 @@ class _BalancesScreenState extends ConsumerState<BalancesScreen> {
               for (final m in b.members)
                 ListTile(
                   title: Text(m.person.userId == meId ? '${m.person.name} (sen)' : m.person.name),
-                  subtitle: Text(
-                    'Ödediği ${formatTl(m.paidKurus)} · payı ${formatTl(m.shareKurus)}',
-                  ),
+                  subtitle: Text([
+                    'Harcamalar: ödediği ${formatTl(m.paidKurus)} · payı ${formatTl(m.shareKurus)}',
+                    if (m.sentKurus > 0 || m.receivedKurus > 0)
+                      'Ödemeler: gönderdiği ${formatTl(m.sentKurus)} · aldığı ${formatTl(m.receivedKurus)}',
+                  ].join('\n')),
                   trailing: Text(
                     m.netKurus == 0
                         ? '0,00 ₺'
@@ -120,6 +133,15 @@ class _BalancesScreenState extends ConsumerState<BalancesScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 24),
+        Row(
+          children: [
+            Expanded(child: Text('Ödemeler', style: theme.textTheme.titleMedium)),
+            Text('simülasyon', style: theme.textTheme.labelSmall),
+          ],
+        ),
+        const SizedBox(height: 8),
+        PaymentsSection(groupId: widget.groupId),
       ],
     );
   }

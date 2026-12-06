@@ -1,7 +1,8 @@
 """Simüle ödeme tabloları.
 
 Mükerrer ödeme koruması veritabanı düzeyinde:
-- payments.idempotency_key UNIQUE  → aynı girişim ikinci kez kayıt açamaz
+- UNIQUE(from_user, idempotency_key) → aynı girişim ikinci kez kayıt açamaz
+  (anahtar kullanıcıya özeldir; başkasının anahtarıyla onun ödemesine erişilemez)
 - payment_events.provider_event_id UNIQUE → aynı sağlayıcı bildirimi iki kez işlenemez
 """
 
@@ -16,6 +17,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     String,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -29,6 +31,7 @@ class Payment(UUIDPk, Timestamps, Base):
     __table_args__ = (
         CheckConstraint("amount_kurus > 0", name="amount_pos"),
         CheckConstraint("from_user <> to_user", name="not_self"),
+        UniqueConstraint("from_user", "idempotency_key", name="uq_payments_from_user_key"),
     )
 
     group_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("groups.id"), index=True)
@@ -40,8 +43,11 @@ class Payment(UUIDPk, Timestamps, Base):
         default=PaymentStatus.PENDING,
         server_default=PaymentStatus.PENDING.value,
     )
-    idempotency_key: Mapped[str] = mapped_column(String(64), unique=True)
-    provider_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(String(64))
+    # Aynı anahtarla FARKLI bir istek gelirse ayırt etmek için istek özeti (SHA-256)
+    request_hash: Mapped[str] = mapped_column(String(64), server_default="")
+    provider_ref: Mapped[str | None] = mapped_column(String(128), nullable=True, unique=True)
+    failure_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

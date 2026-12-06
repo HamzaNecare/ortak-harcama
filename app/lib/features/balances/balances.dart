@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../expenses/expense_models.dart';
 import '../expenses/expenses_repository.dart';
 import '../groups/groups_repository.dart';
+import '../payments/payments_repository.dart';
 
 class MemberBalance {
   const MemberBalance({
@@ -12,11 +13,17 @@ class MemberBalance {
     required this.paidKurus,
     required this.shareKurus,
     required this.netKurus,
+    this.sentKurus = 0,
+    this.receivedKurus = 0,
   });
 
   final PersonRef person;
   final int paidKurus;
   final int shareKurus;
+
+  /// Borç kapatmak için gönderdiği / kendisine gelen başarılı ödemeler.
+  final int sentKurus;
+  final int receivedKurus;
 
   /// Pozitif: alacaklı, negatif: borçlu.
   final int netKurus;
@@ -26,6 +33,8 @@ class MemberBalance {
         paidKurus: j['paid_kurus'] as int,
         shareKurus: j['share_kurus'] as int,
         netKurus: j['net_kurus'] as int,
+        sentKurus: j['sent_kurus'] as int? ?? 0,
+        receivedKurus: j['received_kurus'] as int? ?? 0,
       );
 }
 
@@ -93,10 +102,11 @@ final groupBalancesProvider = FutureProvider.autoDispose.family<GroupBalances, S
   (ref, groupId) => ref.watch(balancesRepositoryProvider).get(groupId),
 );
 
-/// Bir gruptaki harcamalar değişince para ile ilgili tüm görünümleri tazeler:
-/// harcama listesi, bakiyeler ve ana ekrandaki "alacaklı/borçlu" özeti.
+/// Bir gruptaki harcamalar ya da ödemeler değişince para ile ilgili tüm görünümleri
+/// tazeler: harcama listesi, ödemeler, bakiyeler ve ana ekrandaki "alacaklı/borçlu" özeti.
 void refreshGroupMoney(WidgetRef ref, String groupId) {
   ref.invalidate(groupExpensesProvider(groupId));
+  ref.invalidate(groupPaymentsProvider(groupId));
   ref.invalidate(groupBalancesProvider(groupId));
   ref.invalidate(groupsProvider);
 }

@@ -27,6 +27,11 @@ def get_balances(group_id: uuid.UUID, user: CurrentUser, db: DbSession) -> Group
         paid[payer] = paid.get(payer, 0) + sum(shares.values())
         for person, share in shares.items():
             consumed[person] = consumed.get(person, 0) + share
+    sent: dict[uuid.UUID, int] = {}
+    received: dict[uuid.UUID, int] = {}
+    for sender, receiver, amount in ledger.payments:
+        sent[sender] = sent.get(sender, 0) + amount
+        received[receiver] = received.get(receiver, 0) + amount
 
     member_ids = set(
         db.scalars(select(GroupMember.user_id).where(GroupMember.group_id == group_id))
@@ -48,6 +53,8 @@ def get_balances(group_id: uuid.UUID, user: CurrentUser, db: DbSession) -> Group
             **ref(uid).model_dump(),
             paid_kurus=paid.get(uid, 0),
             share_kurus=consumed.get(uid, 0),
+            sent_kurus=sent.get(uid, 0),
+            received_kurus=received.get(uid, 0),
             net_kurus=net.get(uid, 0),
         )
         for uid in everyone

@@ -11,6 +11,7 @@ import 'package:ortak_harcama/features/expenses/expenses_repository.dart';
 import 'package:ortak_harcama/features/expenses/split.dart';
 import 'package:ortak_harcama/features/groups/group_models.dart';
 import 'package:ortak_harcama/features/groups/groups_repository.dart';
+import 'package:ortak_harcama/features/payments/payments_repository.dart';
 import 'package:ortak_harcama/features/receipts/receipt_ocr.dart';
 import 'package:receipt_parser/receipt_parser.dart';
 import 'package:ortak_harcama/features/system/health.dart';
@@ -186,6 +187,95 @@ class FakeBalancesRepository implements BalancesRepository {
   }
 }
 
+/// Sunucunun ödeme kurallarını taklit eder: kullanıcıya özel idempotentlik anahtarı,
+/// bekleyen ödeme varken yenisine 409, banka onayıyla borcun kapanması.
+class FakePaymentsRepository implements PaymentsRepository {
+  FakePaymentsRepository(this.balances);
+
+  final FakeBalancesRepository balances;
+  final payments = <Payment>[];
+  final keysSent = <String>[];
+  final _idByKey = <String, String>{};
+
+  /// Bir sonraki ödeme isteği sunucuda İŞLENİR ama yanıt istemciye ulaşmaz.
+  bool dropNextResponse = false;
+
+  @override
+  Future<Payment> start(String groupId,
+      {required String toUserId, required int amountKurus, required String idempotencyKey}) async {
+    keysSent.add(idempotencyKey);
+    final existingId = _idByKey[idempotencyKey];
+    if (existingId != null) return payments.firstWhere((p) => p.id == existingId);
+    final pending = payments.where((p) => p.status == PaymentStatus.pending).firstOrNull;
+    if (pending != null) {
+      throw ApiException('Sonucu beklenen bir ödemen var; önce onu tamamla',
+          statusCode: 409, detail: {'payment_id': pending.id});
+    }
+    final t = balances.balances.simplified
+        .firstWhere((t) => t.debtor.userId == testUser.id && t.creditor.userId == toUserId);
+    final p = Payment(
+      id: 'p${payments.length + 1}',
+      groupId: groupId,
+      debtor: t.debtor,
+      creditor: t.creditor,
+      amountKurus: amountKurus,
+      status: PaymentStatus.pending,
+      providerRef: 'SIM-${payments.length + 1}',
+      createdAt: DateTime(2026, 11, 20),
+    );
+    payments.insert(0, p);
+    _idByKey[idempotencyKey] = p.id;
+    if (dropNextResponse) {
+      dropNextResponse = false;
+      throw ApiException('Sunucuya ulaşılamıyor. Bağlantını kontrol et.');
+    }
+    return p;
+  }
+
+  @override
+  Future<Payment> get(String groupId, String paymentId) async =>
+      payments.firstWhere((p) => p.id == paymentId);
+
+  @override
+  Future<List<Payment>> list(String groupId) async => List.of(payments);
+
+  @override
+  Future<Payment> bankDecision(String groupId, String paymentId, {required bool approve}) async {
+    final i = payments.indexWhere((p) => p.id == paymentId);
+    final p = payments[i];
+    if (p.status != PaymentStatus.pending) return p;
+    final done = payments[i] = Payment(
+      id: p.id,
+      groupId: p.groupId,
+      debtor: p.debtor,
+      creditor: p.creditor,
+      amountKurus: p.amountKurus,
+      status: approve ? PaymentStatus.succeeded : PaymentStatus.failed,
+      failureReason: approve ? null : 'Banka ödemeyi reddetti',
+      providerRef: p.providerRef,
+      createdAt: p.createdAt,
+    );
+    if (approve) {
+      // Sunucu gibi: başarılı ödeme sadeleştirilmiş plandaki borcu azaltır
+      final b = balances.balances;
+      final paid = p.amountKurus;
+      balances.balances = GroupBalances(
+        myNetKurus: b.myNetKurus + paid,
+        members: b.members,
+        simplified: [
+          for (final t in b.simplified)
+            if (t.debtor.userId != p.debtor.userId || t.creditor.userId != p.creditor.userId)
+              t
+            else if (t.amountKurus > paid)
+              Transfer(debtor: t.debtor, creditor: t.creditor, amountKurus: t.amountKurus - paid),
+        ],
+        pairwise: b.pairwise,
+      );
+    }
+    return done;
+  }
+}
+
 /// Fiş metnini, her satırı ayrı bir OCR satırı olacak şekilde "okur".
 class FakeReceiptOcr implements ReceiptOcr {
   FakeReceiptOcr(this.text, {this.fail = false});
@@ -218,6 +308,7 @@ Widget testApp({
   FakeGroupsRepository? groups,
   FakeExpensesRepository? expenses,
   FakeBalancesRepository? balances,
+  FakePaymentsRepository? payments,
   MemoryTokenStorage? storage,
   ReceiptOcr? ocr,
   String? pickedImage = '/tmp/fis.jpg',
@@ -229,6 +320,11 @@ Widget testApp({
       groupsRepositoryProvider.overrideWithValue(groups ?? FakeGroupsRepository()),
       expensesRepositoryProvider.overrideWithValue(expenses ?? FakeExpensesRepository()),
       balancesRepositoryProvider.overrideWithValue(balances ?? FakeBalancesRepository()),
+      paymentsRepositoryProvider.overrideWithValue(
+        payments ?? FakePaymentsRepository(balances ?? FakeBalancesRepository()),
+      ),
+      // Testlerde bekleyen ödeme için arka planda zamanlayıcı çalışmasın
+      paymentPollIntervalProvider.overrideWithValue(null),
       // Testlerde gerçek ML Kit yok; varsayılan olarak OCR kapalı (web gibi)
       receiptOcrProvider.overrideWithValue(ocr),
       pickReceiptImageProvider.overrideWithValue((_) async => pickedImage),

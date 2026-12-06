@@ -7,10 +7,17 @@ import 'token_storage.dart';
 
 /// Kullanıcıya gösterilebilir, Türkçe mesajlı API hatası.
 class ApiException implements Exception {
-  ApiException(this.message, {this.statusCode});
+  ApiException(this.message, {this.statusCode, this.detail = const {}});
 
   final String message;
   final int? statusCode;
+
+  /// Sunucu hatayla birlikte ek bilgi döndürdüyse (ör. bekleyen ödemenin kimliği).
+  final Map<String, dynamic> detail;
+
+  /// İstek sunucuya hiç ulaşmadı ya da yanıt kayboldu (zaman aşımı, bağlantı kopması).
+  /// Bu durumda işlem sunucuda gerçekleşmiş OLABİLİR.
+  bool get isNetworkError => statusCode == null;
 
   factory ApiException.fromDio(DioException e) {
     final res = e.response;
@@ -20,6 +27,11 @@ class ApiException implements Exception {
     final data = res.data;
     if (data is Map && data['detail'] is String) {
       return ApiException(data['detail'] as String, statusCode: res.statusCode);
+    }
+    if (data is Map && data['detail'] is Map && (data['detail'] as Map)['message'] is String) {
+      final detail = Map<String, dynamic>.from(data['detail'] as Map);
+      return ApiException(detail['message'] as String,
+          statusCode: res.statusCode, detail: detail);
     }
     if (res.statusCode == 422) {
       return ApiException('Girilen bilgiler geçersiz.', statusCode: 422);
