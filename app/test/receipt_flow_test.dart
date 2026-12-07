@@ -131,6 +131,18 @@ void main() {
     ); // hâlâ grup ekranındayız (FAB)
   });
 
+  testWidgets('fiş metni alanı 16 puntodan küçük değil (iPhone Safari yakınlaştırmasın)', (
+    tester,
+  ) async {
+    // Hatalı metinle diyalog açık kalır
+    await _pasteReceipt(tester, FakeExpensesRepository(), 'bu bir fiş değil');
+    final fields = tester.widgetList<EditableText>(find.byType(EditableText));
+    expect(fields, isNotEmpty);
+    for (final field in fields) {
+      expect(field.style.fontSize, greaterThanOrEqualTo(16));
+    }
+  });
+
   group('kamera / galeri', scanTests);
 }
 

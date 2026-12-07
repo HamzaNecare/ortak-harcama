@@ -175,7 +175,9 @@ class _PasteReceiptDialogState extends State<_PasteReceiptDialog> {
           autofocus: true,
           minLines: 8,
           maxLines: 16,
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+          // 16'dan küçük yazıda iPhone Safari alana dokununca sayfayı yakınlaştırır ve geri
+          // dönmez (web); bu alan da diğerleri gibi 16 punto kalmalı.
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 16),
           decoration: InputDecoration(
             hintText: 'ÖRNEK MARKET\nSÜT 1 L      *34,50\nEKMEK        *25,00\nTOPLAM       *59,50',
             errorText: _error,
