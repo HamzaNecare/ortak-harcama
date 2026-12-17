@@ -11,8 +11,11 @@ import 'features/expenses/add_expense_screen.dart';
 import 'features/expenses/expense_detail_screen.dart';
 import 'features/groups/group_detail_screen.dart';
 import 'features/groups/groups_screen.dart';
+import 'features/groups/join_screen.dart';
 import 'features/payments/pay_screen.dart';
 import 'features/payments/payment_screen.dart';
+import 'features/recurring/recurring_screen.dart';
+import 'features/summary/summary_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   // Oturum durumu değişince yönlendirme kuralları yeniden değerlendirilir.
@@ -20,12 +23,16 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.listen(authControllerProvider, (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
 
+  // Davet bağlantısıyla gelen ama giriş yapmamış kişi: giriş/kayıttan sonra oraya döner.
+  String? pendingJoin;
+
   return GoRouter(
     initialLocation: '/',
     refreshListenable: refresh,
     redirect: (context, state) {
       final auth = ref.read(authControllerProvider);
       final loc = state.matchedLocation;
+      if (loc.startsWith('/join/')) pendingJoin = loc;
 
       if (auth.isLoading && !auth.hasValue) {
         return loc == '/splash' ? null : '/splash';
@@ -33,7 +40,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       final loggedIn = auth.value != null;
       final onAuthPage = loc == '/login' || loc == '/register';
       if (!loggedIn) return onAuthPage ? null : '/login';
-      if (onAuthPage || loc == '/splash') return '/';
+      if (onAuthPage || loc == '/splash') return pendingJoin ?? '/';
+      pendingJoin = null; // hedefe ulaşıldı (ya da kullanıcı başka yere gitti)
       return null;
     },
     routes: [
@@ -42,12 +50,24 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/register', builder: (_, _) => const RegisterScreen()),
       GoRoute(path: '/', builder: (_, _) => const GroupsScreen()),
       GoRoute(
+        path: '/join/:code',
+        builder: (_, state) => JoinScreen(code: state.pathParameters['code']!),
+      ),
+      GoRoute(
         path: '/groups/:id',
         builder: (_, state) => GroupDetailScreen(groupId: state.pathParameters['id']!),
         routes: [
           GoRoute(
             path: 'balances',
             builder: (_, state) => BalancesScreen(groupId: state.pathParameters['id']!),
+          ),
+          GoRoute(
+            path: 'summary',
+            builder: (_, state) => SummaryScreen(groupId: state.pathParameters['id']!),
+          ),
+          GoRoute(
+            path: 'recurring',
+            builder: (_, state) => RecurringScreen(groupId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'pay/:to',

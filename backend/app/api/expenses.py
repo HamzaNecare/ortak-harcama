@@ -10,7 +10,6 @@ from app.models import (
     Expense,
     ExpenseItem,
     ExpenseShare,
-    GroupMember,
     ItemAssignment,
     User,
 )
@@ -24,21 +23,12 @@ from app.schemas.expense import (
     PersonRef,
     ShareOut,
 )
-from app.services.membership import require_membership
+from app.services.membership import member_names, require_membership
 from app.services.split import Item, SplitError, split_equal, split_itemized, split_ratio
 
 router = APIRouter(prefix="/groups/{group_id}/expenses", tags=["harcamalar"])
 
 _EXPENSE_NOT_FOUND = "Harcama bulunamadı"
-
-
-def _member_names(db: Session, group_id: uuid.UUID) -> dict[uuid.UUID, str]:
-    rows = db.execute(
-        select(User.id, User.name)
-        .join(GroupMember, GroupMember.user_id == User.id)
-        .where(GroupMember.group_id == group_id)
-    ).all()
-    return dict(rows)
 
 
 def _compute_shares(body: ExpenseCreate) -> tuple[int, dict[uuid.UUID, int]]:
@@ -69,7 +59,7 @@ def _get_expense(db: Session, group_id: uuid.UUID, expense_id: uuid.UUID) -> Exp
 
 
 def _detail(db: Session, expense: Expense) -> ExpenseDetail:
-    names = _member_names(db, expense.group_id)
+    names = member_names(db, expense.group_id)
 
     def person(uid: uuid.UUID) -> PersonRef:
         # Gruptan ayrılmış biri olabilir; adı yine de kullanıcı tablosundan gelir
@@ -94,9 +84,12 @@ def _detail(db: Session, expense: Expense) -> ExpenseDetail:
         group_id=expense.group_id,
         title=expense.title,
         split_type=expense.split_type,
+        category=expense.category,
+        spent_on=expense.spent_on,
         total_kurus=expense.total_kurus,
         discount_kurus=expense.discount_kurus,
         service_kurus=expense.service_kurus,
+        recurring=expense.recurring_id is not None,
         payer=person(expense.payer_id),
         created_by=person(expense.created_by),
         created_at=expense.created_at,
@@ -129,7 +122,7 @@ def create_expense(
     group_id: uuid.UUID, body: ExpenseCreate, user: CurrentUser, db: DbSession
 ) -> ExpenseDetail:
     require_membership(db, group_id, user.id)
-    members = _member_names(db, group_id)
+    members = member_names(db, group_id)
 
     referenced = {body.payer_id}
     referenced |= {p.user_id for p in body.participants}
@@ -158,6 +151,7 @@ def create_expense(
         discount_kurus=body.discount_kurus,
         service_kurus=body.service_kurus,
         split_type=body.split_type,
+        category=body.category,
     )
     db.add(expense)
     db.flush()
@@ -201,16 +195,19 @@ def list_expenses(group_id: uuid.UUID, user: CurrentUser, db: DbSession) -> list
             my_share, and_(my_share.expense_id == Expense.id, my_share.user_id == user.id)
         )
         .where(Expense.group_id == group_id)
-        .order_by(Expense.created_at.desc(), Expense.id)
+        .order_by(Expense.spent_on.desc(), Expense.created_at.desc(), Expense.id)
     ).all()
     return [
         ExpenseSummary(
             id=e.id,
             title=e.title,
             split_type=e.split_type,
+            category=e.category,
+            spent_on=e.spent_on,
             total_kurus=e.total_kurus,
             payer=PersonRef(user_id=e.payer_id, name=payer_name),
             my_share_kurus=share or 0,
+            recurring=e.recurring_id is not None,
             created_at=e.created_at,
         )
         for e, payer_name, share in rows

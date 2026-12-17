@@ -1,3 +1,5 @@
+import 'category.dart';
+
 enum SplitType {
   equal('EQUAL', 'Eşit'),
   ratio('RATIO', 'Oransal'),
@@ -29,7 +31,9 @@ class ExpenseSummary {
     required this.totalKurus,
     required this.payer,
     required this.myShareKurus,
-    required this.createdAt,
+    required this.spentOn,
+    this.category = ExpenseCategory.other,
+    this.recurring = false,
   });
 
   final String id;
@@ -38,7 +42,13 @@ class ExpenseSummary {
   final int totalKurus;
   final PersonRef payer;
   final int myShareKurus;
-  final DateTime createdAt;
+
+  /// Harcamanın ait olduğu gün.
+  final DateTime spentOn;
+  final ExpenseCategory category;
+
+  /// Düzenli harcamadan kendiliğinden eklendi.
+  final bool recurring;
 
   factory ExpenseSummary.fromJson(Map<String, dynamic> j) => ExpenseSummary(
         id: j['id'] as String,
@@ -47,7 +57,9 @@ class ExpenseSummary {
         totalKurus: j['total_kurus'] as int,
         payer: PersonRef.fromJson(j['payer'] as Map<String, dynamic>),
         myShareKurus: j['my_share_kurus'] as int,
-        createdAt: DateTime.parse(j['created_at'] as String),
+        spentOn: DateTime.parse(j['spent_on'] as String),
+        category: ExpenseCategory.fromApi(j['category'] as String?),
+        recurring: j['recurring'] as bool? ?? false,
       );
 }
 
@@ -83,9 +95,11 @@ class ExpenseDetail {
     required this.serviceKurus,
     required this.payer,
     required this.createdBy,
-    required this.createdAt,
+    required this.spentOn,
     required this.shares,
     required this.items,
+    this.category = ExpenseCategory.other,
+    this.recurring = false,
   });
 
   final String id;
@@ -97,7 +111,9 @@ class ExpenseDetail {
   final int serviceKurus;
   final PersonRef payer;
   final PersonRef createdBy;
-  final DateTime createdAt;
+  final DateTime spentOn;
+  final ExpenseCategory category;
+  final bool recurring;
   final List<ShareLine> shares;
   final List<ExpenseItemLine> items;
 
@@ -111,7 +127,9 @@ class ExpenseDetail {
         serviceKurus: j['service_kurus'] as int,
         payer: PersonRef.fromJson(j['payer'] as Map<String, dynamic>),
         createdBy: PersonRef.fromJson(j['created_by'] as Map<String, dynamic>),
-        createdAt: DateTime.parse(j['created_at'] as String),
+        spentOn: DateTime.parse(j['spent_on'] as String),
+        category: ExpenseCategory.fromApi(j['category'] as String?),
+        recurring: j['recurring'] as bool? ?? false,
         shares: [
           for (final s in j['shares'] as List)
             ShareLine(
@@ -142,6 +160,7 @@ class NewExpense {
     required this.splitType,
     required int this.amountKurus,
     required this.participants,
+    this.category = ExpenseCategory.other,
   })  : items = const [],
         discountKurus = 0,
         serviceKurus = 0;
@@ -152,6 +171,7 @@ class NewExpense {
     required this.items,
     this.discountKurus = 0,
     this.serviceKurus = 0,
+    this.category = ExpenseCategory.other,
   })  : splitType = SplitType.itemized,
         amountKurus = null,
         participants = const {};
@@ -159,6 +179,7 @@ class NewExpense {
   final String title;
   final String payerId;
   final SplitType splitType;
+  final ExpenseCategory category;
   final int? amountKurus;
 
   /// kullanıcı → ağırlık (Eşit'te hepsi 1)
@@ -171,6 +192,7 @@ class NewExpense {
         'title': title,
         'payer_id': payerId,
         'split_type': splitType.api,
+        'category': category.api,
         if (splitType != SplitType.itemized) ...{
           'amount_kurus': amountKurus,
           'participants': [

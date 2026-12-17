@@ -1,7 +1,7 @@
 import 'package:receipt_parser/receipt_parser.dart';
 import 'package:test/test.dart';
 
-LabeledReceipt _label(List<(String, double, int)> items, int total) => LabeledReceipt(
+LabeledReceipt _label(List<(String, double?, int)> items, int total) => LabeledReceipt(
       id: 'r001',
       items: [for (final (n, q, t) in items) LabeledItem(name: n, qty: q, lineTotalKurus: t)],
       totalKurus: total,
@@ -49,6 +49,18 @@ void main() {
     );
     expect((s.matchedLines, s.correctLines, s.predictedLines), (2, 2, 3));
     expect(s.totalCorrect, isFalse);
+  });
+
+  test('adedi etiketlenmemiş satırda yalnızca ad ve fiyat aranır', () {
+    final label = _label([('KAHVE', null, 30000), ('SU', 1, 1000)], 31000);
+    final s = scoreReceipt(_pred([('KAHVE', 2, 30000), ('SU', 2, 1000)], 31000), label);
+    expect(s.correctLines, 1); // KAHVE doğru, SU'nun adedi yanlış
+    expect((s.qtyCorrect, s.toJson()['qty_labeled_lines']), (0, 1));
+    expect(EvaluationReport([s]).qtyAccuracy, 0);
+    expect(
+      LabeledItem.fromJson({'name': 'KAHVE', 'line_total_kurus': 30000}).qty,
+      isNull,
+    );
   });
 
   test('aynı tutarlı iki kalem ada göre doğru eşleşir', () {

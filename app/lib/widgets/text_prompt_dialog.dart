@@ -2,8 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api_client.dart';
 
+/// Alanı yazmak yerine başka yolla dolduran düğme (ör. karekod okutma).
+typedef PromptScanner = ({
+  IconData icon,
+  String tooltip,
+  Future<String?> Function(BuildContext context) run,
+});
+
 /// Tek alanlı bir diyalog açar, girilen metinle [onSubmit]'i çağırır.
 /// İstek sürerken düğme döner; hata olursa mesaj diyalogda gösterilir.
+/// [scan] verilirse alanın sonunda bir düğme çıkar; okunan değerle hemen gönderilir.
 /// Başarılı olursa [onSubmit]'in sonucunu döndürür, vazgeçilirse `null`.
 Future<T?> showTextPrompt<T>(
   BuildContext context, {
@@ -12,6 +20,8 @@ Future<T?> showTextPrompt<T>(
   required String action,
   required Future<T> Function(String value) onSubmit,
   String? hint,
+  String? helper,
+  PromptScanner? scan,
   TextCapitalization capitalization = TextCapitalization.sentences,
 }) {
   return showDialog<T>(
@@ -21,6 +31,8 @@ Future<T?> showTextPrompt<T>(
       label: label,
       action: action,
       hint: hint,
+      helper: helper,
+      scan: scan,
       capitalization: capitalization,
       onSubmit: onSubmit,
     ),
@@ -35,12 +47,16 @@ class _TextPromptDialog<T> extends StatefulWidget {
     required this.onSubmit,
     required this.capitalization,
     this.hint,
+    this.helper,
+    this.scan,
   });
 
   final String title;
   final String label;
   final String action;
   final String? hint;
+  final String? helper;
+  final PromptScanner? scan;
   final TextCapitalization capitalization;
   final Future<T> Function(String value) onSubmit;
 
@@ -79,6 +95,13 @@ class _TextPromptDialogState<T> extends State<_TextPromptDialog<T>> {
     }
   }
 
+  Future<void> _scan() async {
+    final value = await widget.scan!.run(context);
+    if (value == null || !mounted) return;
+    _controller.text = value;
+    await _submit();
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -91,6 +114,15 @@ class _TextPromptDialogState<T> extends State<_TextPromptDialog<T>> {
         decoration: InputDecoration(
           labelText: widget.label,
           hintText: widget.hint,
+          helperText: widget.helper,
+          helperMaxLines: 3,
+          suffixIcon: widget.scan == null
+              ? null
+              : IconButton(
+                  tooltip: widget.scan!.tooltip,
+                  icon: Icon(widget.scan!.icon),
+                  onPressed: _busy ? null : _scan,
+                ),
           errorText: _error,
           border: const OutlineInputBorder(),
         ),

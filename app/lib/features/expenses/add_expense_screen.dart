@@ -1,13 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:receipt_parser/receipt_parser.dart' show ParsedReceipt, formatKurus;
+import 'package:receipt_parser/receipt_parser.dart' show ParsedReceipt, ReceiptSource, formatKurus;
 
 import '../../core/api_client.dart';
 import '../../core/money.dart';
 import '../auth/auth_controller.dart';
 import '../groups/group_models.dart';
 import '../groups/groups_repository.dart';
+import '../recurring/recurring.dart';
+import 'category.dart';
 import 'expense_models.dart';
 import 'expenses_repository.dart';
 import 'split.dart';
@@ -90,9 +92,15 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
   late final Set<String> _equalPeople;
   late final Map<String, int> _weights;
   SplitType _type = SplitType.equal;
+  ExpenseCategory _category = ExpenseCategory.other;
+  bool _repeat = false;
+  int _repeatDay = DateTime.now().day;
   bool _saving = false;
   bool _acceptMismatch = false;
   String? _saveError;
+
+  /// Ürün bazında bölüşmede kalemler her ay değişir; tekrar yalnızca sabit tutarlarda sunulur.
+  bool get _repeats => _repeat && _type != SplitType.itemized;
 
   List<GroupMember> get _members => widget.group.members;
 
@@ -204,6 +212,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
         ],
         discountKurus: _optionalAmount(_discount)!,
         serviceKurus: _optionalAmount(_service)!,
+        category: _category,
       );
     }
     return NewExpense.simple(
@@ -211,6 +220,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
       payerId: _payerId,
       splitType: _type,
       amountKurus: p.total!,
+      category: _category,
       participants: {
         for (final id in p.shares!.keys) id: _type == SplitType.ratio ? _weights[id]! : 1,
       },
@@ -223,7 +233,13 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
       _saveError = null;
     });
     try {
-      await ref.read(expensesRepositoryProvider).create(widget.group.id, _build(p));
+      if (_repeats) {
+        await ref
+            .read(recurringRepositoryProvider)
+            .create(widget.group.id, _build(p), dayOfMonth: _repeatDay);
+      } else {
+        await ref.read(expensesRepositoryProvider).create(widget.group.id, _build(p));
+      }
       if (mounted) context.pop(true);
     } on ApiException catch (e) {
       if (mounted) {
@@ -263,6 +279,25 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
               border: OutlineInputBorder(),
             ),
             onChanged: _changed,
+          ),
+          const SizedBox(height: 16),
+          DropdownButtonFormField<ExpenseCategory>(
+            initialValue: _category,
+            decoration: const InputDecoration(
+              labelText: 'Kategori',
+              border: OutlineInputBorder(),
+            ),
+            items: [
+              for (final c in ExpenseCategory.values)
+                DropdownMenuItem(
+                  value: c,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [Icon(c.icon, size: 20), const SizedBox(width: 12), Text(c.label)],
+                  ),
+                ),
+            ],
+            onChanged: (v) => setState(() => _category = v!),
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
@@ -312,6 +347,8 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
               style: theme.textTheme.titleSmall,
             ),
             for (final m in _members) _personRow(m, preview),
+            const SizedBox(height: 8),
+            ..._repeatFields(),
           ],
           const SizedBox(height: 16),
           if (receiptTotal != null && preview.ok) ...[
@@ -348,6 +385,42 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
         ),
       ),
     );
+  }
+
+  List<Widget> _repeatFields() {
+    final today = DateTime.now();
+    final first = firstDue(_repeatDay, today);
+    final isToday = first == DateTime(today.year, today.month, today.day);
+    return [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        secondary: const Icon(Icons.event_repeat),
+        title: const Text('Her ay tekrarla'),
+        subtitle: const Text('Kira, internet gibi giderler kendiliğinden eklenir'),
+        value: _repeat,
+        onChanged: (v) => setState(() => _repeat = v),
+      ),
+      if (_repeat) ...[
+        const SizedBox(height: 8),
+        DropdownButtonFormField<int>(
+          initialValue: _repeatDay,
+          menuMaxHeight: 320,
+          decoration: InputDecoration(
+            labelText: 'Ayın kaçıncı günü?',
+            helperText: [
+              isToday ? 'İlki bugün eklenir.' : 'İlki ${formatDate(first)} günü eklenir.',
+              if (_repeatDay > 28) 'Kısa aylarda ayın son günü kullanılır.',
+            ].join(' '),
+            helperMaxLines: 3,
+            border: const OutlineInputBorder(),
+          ),
+          items: [
+            for (var d = 1; d <= 31; d++) DropdownMenuItem(value: d, child: Text('$d')),
+          ],
+          onChanged: (v) => setState(() => _repeatDay = v!),
+        ),
+      ],
+    ];
   }
 
   Widget _personRow(GroupMember m, _Preview preview) {
@@ -406,8 +479,11 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
-              'Fişten okunan kalemler. Her kalemi kimlerin paylaştığını seç; '
-              'hatalı okunanları düzelt.',
+              widget.receipt!.source == ReceiptSource.ai
+                  ? 'Kalemleri yapay zekâ okudu, hata yapmış olabilir: fişle karşılaştır. '
+                      'Sonra her kalemi kimlerin paylaştığını seç.'
+                  : 'Fişten okunan kalemler. Her kalemi kimlerin paylaştığını seç; '
+                      'hatalı okunanları düzelt.',
               style: theme.textTheme.bodySmall,
             ),
           ),
@@ -443,6 +519,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
                           decoration: InputDecoration(
                             labelText: 'Kalem ${i + 1}',
                             helperText: d.flagged ? 'Okuma belirsiz — kontrol et' : null,
+                            helperMaxLines: 2,
                             hintText: 'ör. Lahmacun',
                             isDense: true,
                             border: const OutlineInputBorder(),

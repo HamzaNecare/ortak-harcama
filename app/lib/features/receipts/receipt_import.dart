@@ -1,49 +1,28 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:receipt_parser/receipt_parser.dart';
 
+import '../../core/api_client.dart';
 import '../balances/balances.dart';
+import 'receipt_ai.dart';
 import 'receipt_ocr.dart';
 
-/// "Fişten ekle": fişi kameradan, galeriden ya da metin olarak alır, ayrıştırır ve
-/// ürün bazında doldurulmuş harcama taslağını açar. Kaydedilirse para görünümleri tazelenir.
+/// "Fişten ekle": fişi kameradan, galeriden ya da metin olarak alır, okur ve ürün bazında
+/// doldurulmuş harcama taslağını açar. Kaydedilirse para görünümleri tazelenir.
+///
+/// Okuma sırası: önce cihazdaki ML Kit + ayrıştırıcı. Kalemler fiş toplamını tutmuyorsa
+/// (ya da cihazda OCR yoksa — web) ve sunucuda açıksa, kullanıcının onayıyla yapay zekâ.
 Future<void> startReceiptImport(BuildContext context, WidgetRef ref, String groupId) async {
   final ocr = ref.read(receiptOcrProvider);
+  ref.invalidate(aiReceiptEnabledProvider); // sunucu ayarı değişmiş olabilir
   final source = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            enabled: ocr != null,
-            leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Kamerayla tara'),
-            subtitle: Text(
-              ocr != null
-                  ? 'Fişi düz bir zemine koy, tamamı kadraja girsin'
-                  : 'Yalnızca Android/iOS uygulamasında',
-            ),
-            onTap: () => Navigator.pop(ctx, 'camera'),
-          ),
-          ListTile(
-            enabled: ocr != null,
-            leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Galeriden seç'),
-            onTap: () => Navigator.pop(ctx, 'gallery'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.content_paste),
-            title: const Text('Fiş metnini yapıştır'),
-            subtitle: const Text('Başka bir OCR aracının çıktısı ya da elle yazılmış fiş'),
-            onTap: () => Navigator.pop(ctx, 'paste'),
-          ),
-        ],
-      ),
-    ),
+    builder: (_) => _SourceSheet(hasOcr: ocr != null),
   );
   if (source == null || !context.mounted) return;
 
@@ -57,7 +36,7 @@ Future<void> startReceiptImport(BuildContext context, WidgetRef ref, String grou
     receipt = await _scan(
       context,
       ref,
-      ocr!,
+      ocr,
       source == 'camera' ? ImageSource.camera : ImageSource.gallery,
     );
   }
@@ -67,75 +46,238 @@ Future<void> startReceiptImport(BuildContext context, WidgetRef ref, String grou
   if (added == true) refreshGroupMoney(ref, groupId);
 }
 
-Future<ParsedReceipt?> _scan(
-  BuildContext context,
-  WidgetRef ref,
-  ReceiptOcr ocr,
-  ImageSource source,
-) async {
-  final path = await ref.read(pickReceiptImageProvider)(source);
-  if (path == null || !context.mounted) return null;
+class _SourceSheet extends ConsumerWidget {
+  const _SourceSheet({required this.hasOcr});
 
-  // İşlem sürerken kapatılamayan bekleme diyaloğu
+  final bool hasOcr;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final aiEnabled = ref.watch(aiReceiptEnabledProvider).value ?? false;
+    final aiOnly = !hasOcr && aiEnabled;
+    final canScan = hasOcr || aiOnly;
+    return SafeArea(
+      // Küçük telefonda ya da büyük yazı boyutunda pencereye sığmayabilir
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              enabled: canScan,
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Kamerayla tara'),
+              subtitle: Text(
+                canScan
+                    ? 'Fişi düz bir zemine koy, tamamı kadraja girsin'
+                    : 'Yalnızca Android/iOS uygulamasında',
+              ),
+              onTap: () => Navigator.pop(context, 'camera'),
+            ),
+            ListTile(
+              enabled: canScan,
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Galeriden seç'),
+              subtitle: aiOnly ? const Text('Fotoğraf, onayınla yapay zekâya okutulur') : null,
+              onTap: () => Navigator.pop(context, 'gallery'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.content_paste),
+              title: const Text('Fiş metnini yapıştır'),
+              subtitle: const Text('Başka bir OCR aracının çıktısı ya da elle yazılmış fiş'),
+              onTap: () => Navigator.pop(context, 'paste'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// [task] sürerken kapatılamayan bekleme diyaloğu gösterir.
+Future<T> _withProgress<T>(BuildContext context, String message, Future<T> Function() task) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => const PopScope(
+    builder: (_) => PopScope(
       canPop: false,
       child: AlertDialog(
         content: Row(
           children: [
-            CircularProgressIndicator(),
-            SizedBox(width: 20),
-            Expanded(child: Text('Fiş okunuyor…')),
+            const CircularProgressIndicator(),
+            const SizedBox(width: 20),
+            Expanded(child: Text(message)),
           ],
         ),
       ),
     ),
   );
-
-  OcrResult? result;
-  Object? error;
   try {
-    result = await ocr.recognize(path);
-  } catch (e) {
-    error = e;
+    return await task();
   } finally {
     navigator.pop();
   }
+}
+
+void _showMessage(BuildContext context, String text) =>
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+Future<ParsedReceipt?> _scan(
+  BuildContext context,
+  WidgetRef ref,
+  ReceiptOcr? ocr,
+  ImageSource source,
+) async {
+  final path = await ref.read(pickReceiptImageProvider)(source);
+  if (path == null || !context.mounted) return null;
+  // Genellikle pencere açıkken öğrenilmiştir; sunucu yavaşsa cihazdaki okuma bekletilmez
+  final aiEnabled = await ref
+      .read(aiReceiptEnabledProvider.future)
+      .timeout(const Duration(seconds: 3), onTimeout: () => false);
   if (!context.mounted) return null;
 
-  if (result == null) {
-    debugPrint('OCR hatası: $error');
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Fiş okunamadı. Lütfen tekrar dene.')),
-    );
+  ParsedReceipt? local;
+  Uint8List? image;
+  if (aiEnabled) {
+    // ML Kit okuduktan sonra dosyayı siler (KVKK); yapay zekâya gerekirse diye yalnızca
+    // bellekte tutulur. Okunamazsa yapay zekâ seçeneği sunulmaz, cihazdaki okuma sürer.
+    try {
+      image = await ref.read(readReceiptImageProvider)(path);
+    } catch (e) {
+      debugPrint('Fotoğraf belleğe alınamadı: $e');
+    }
+    if (!context.mounted) return null;
+  }
+
+  if (ocr != null) {
+    OcrResult? result;
+    try {
+      result = await _withProgress(context, 'Fiş okunuyor…', () => ocr.recognize(path));
+    } catch (e) {
+      debugPrint('OCR hatası: $e');
+    }
+    if (!context.mounted) return null;
+    if (result != null) {
+      local = const ReceiptParser().parseOcr(result.lines);
+      debugPrint(
+        'OCR: ${result.lines.length} satır, ${result.elapsedMs} ms, '
+        '${local.items.length} kalem, toplam ${local.totalKurus}',
+      );
+      if (local.items.isNotEmpty && local.isConsistent) return local;
+    }
+    if (image == null && result == null) {
+      _showMessage(context, 'Fiş okunamadı. Lütfen tekrar dene.');
+      return null;
+    }
+  } else if (image == null) {
+    _showMessage(context, 'Fotoğraf açılamadı. Lütfen tekrar dene.');
     return null;
   }
 
-  final receipt = const ReceiptParser().parseOcr(result.lines);
-  debugPrint(
-    'OCR: ${result.lines.length} satır, ${result.elapsedMs} ms, '
-    '${receipt.items.length} kalem, toplam ${receipt.totalKurus}',
-  );
-  if (receipt.items.isEmpty) {
-    await showDialog<void>(
+  final draft = (local?.items.isNotEmpty ?? false) ? local : null;
+  if (image != null) {
+    final choice = await showDialog<_AiChoice>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Fişte kalem bulunamadı'),
-        content: const Text(
-          'Fişi daha iyi ışıkta, düz ve kadrajı dolduracak şekilde tekrar çek. '
-          'İstersen harcamayı elle de girebilirsin.',
-        ),
-        actions: [
-          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Tamam')),
+      builder: (_) => _AiConsentDialog(afterOcr: ocr != null, hasDraft: draft != null),
+    );
+    if (!context.mounted) return null;
+    switch (choice) {
+      case null:
+        return null;
+      case _AiChoice.keepDraft:
+        return draft;
+      case _AiChoice.send:
+        final photo = image;
+        try {
+          return await _withProgress(
+            context,
+            'Yapay zekâ fişi okuyor…',
+            () => ref.read(aiReceiptRepositoryProvider).read(photo),
+          );
+        } on ApiException catch (e) {
+          if (!context.mounted) return null;
+          // Cihazın okuduğu taslak varsa kaybolmaz; farkı düzeltme ekranı gösterir
+          _showMessage(
+            context,
+            draft == null ? e.message : '${e.message} Cihazda okunan kalemler açıldı.',
+          );
+          return draft;
+        }
+    }
+  }
+  if (draft != null) return draft;
+
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Fişte kalem bulunamadı'),
+      content: const Text(
+        'Fişi daha iyi ışıkta, düz ve kadrajı dolduracak şekilde tekrar çek. '
+        'İstersen harcamayı elle de girebilirsin.',
+      ),
+      actions: [
+        FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Tamam')),
+      ],
+    ),
+  );
+  return null;
+}
+
+enum _AiChoice { send, keepDraft }
+
+/// Fotoğraf cihazdan çıkmadan ÖNCE, her fotoğraf için ayrı sorulur (docs/guvenlik.md, KVKK).
+class _AiConsentDialog extends StatelessWidget {
+  const _AiConsentDialog({required this.afterOcr, required this.hasDraft});
+
+  /// Cihazdaki okuma denendi ve yetmedi.
+  final bool afterOcr;
+
+  /// Cihazın okuduğu, toplamı tutmayan kalemler var.
+  final bool hasDraft;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(afterOcr ? 'Fiş tam okunamadı' : 'Yapay zekâ ile okunsun mu?'),
+      scrollable: true,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (afterOcr) ...[
+            Text(
+              hasDraft
+                  ? 'Okunan kalemler fiş toplamıyla doğrulanamadı. Fotoğrafı yapay zekâya '
+                        'okutabilir ya da kalemleri kendin düzeltebilirsin.'
+                  : 'Telefon fişteki kalemleri bulamadı. Fotoğrafı yapay zekâya okutabilirsin.',
+            ),
+            const SizedBox(height: 12),
+          ],
+          const Text(
+            'Fotoğraf, okunması için Google’ın Gemini hizmetine gönderilir. Google bu fotoğrafı '
+            'ürünlerini geliştirmek için kullanabilir ve çalışanları inceleyebilir. '
+            'Bizim sunucumuzda saklanmaz.',
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Fişte ad, telefon ya da kart numarası görünüyorsa gönderme.',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
         ],
       ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
+        if (hasDraft)
+          TextButton(
+            onPressed: () => Navigator.pop(context, _AiChoice.keepDraft),
+            child: const Text('Kendim düzelteyim'),
+          ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _AiChoice.send),
+          child: const Text('Gönder ve oku'),
+        ),
+      ],
     );
-    return null;
   }
-  return receipt;
 }
 
 class _PasteReceiptDialog extends StatefulWidget {

@@ -17,7 +17,7 @@ from app.services.membership import require_membership
 
 router = APIRouter(prefix="/groups", tags=["gruplar"])
 
-# Karıştırılabilecek karakterler (0/O, 1/I/L) yok: 32^8 ≈ 1,1 trilyon olasılık
+# Karıştırılabilecek karakterler (0/O, 1/I/L) yok: 31^8 ≈ 850 milyar olasılık
 _CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 _CODE_LENGTH = 8
 

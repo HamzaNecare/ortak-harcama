@@ -80,7 +80,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # Uvicorn 127.0.0.1'den gelen X-Forwarded-For'a güvenir: istek sınırları gerçek
         # istemci IP'sine göre işler (tünel bu başlığı zaten ekler).
         headers.setdefault("X-Forwarded-For", self.client_address[0])
-        conn = http.client.HTTPConnection(*self.api, timeout=30)
+        conn = http.client.HTTPConnection(*self.api, timeout=120)  # yapay zekâ ile fiş okuma uzun sürebilir
         try:
             conn.request(self.command, target, body=body, headers=headers)
             res = conn.getresponse()

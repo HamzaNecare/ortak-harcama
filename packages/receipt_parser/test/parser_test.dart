@@ -119,6 +119,66 @@ T0PLAM  *47,OO
       expect(r.warnings, contains('Fiş toplamı okunamadı'));
     });
 
+    // Aşağıdakiler gerçek Türkçe fişlerin ML Kit çıktılarında görülen hatalardır
+    // (SCU-CENG veri setinin geliştirme kümesi).
+    test('ürün adına karışan KDV oranı silinir, harf arasındaki 0 O olur', () {
+      final r = parser.parseText('''
+BAKKAL
+0T0PARK S18     *8,00
+KAHVE 508       *30,00
+ICIM SUT X8     *5,80
+KREMA 20        *24,50
+SU 1 LT         *4,00
+TOPLAM          *72,30
+''');
+      expect(r.items.map((i) => i.name), ['OTOPARK', 'KAHVE', 'ICIM SUT', 'KREMA 20', 'SU 1 LT']);
+    });
+
+    test('KDV ve TOPLAM yazısının okuma hataları', () {
+      final r = parser.parseText('BAKKAL\nYEMEK   *140,00\nKDY *10,37\nTOPL AM\n*140,00\n');
+      expect(r.items.single.name, 'YEMEK');
+      expect(r.totalKurus, 14000);
+      for (final t in ['TOPLM', 'TOPAM', 'TOP']) {
+        expect(parser.parseText('M\nSU 5,00\nARA TOP 5,00\n$t *5,00\n').totalKurus, 500);
+      }
+    });
+
+    test('yıldızın ve kuruş ayırıcısının okuma hataları', () {
+      final r = parser.parseText('''
+AKARYAKIT
+22,826 LT X 39,430
+MOTORIN %20 #900, 00
+KDV *150,00
+TOPLAM *900-00
+NAK İT *900,00
+''');
+      expect(r.items.single.name, 'MOTORIN');
+      expect(r.items.single.lineTotalKurus, 90000);
+      expect(r.items.single.qty, 22.826);
+      expect(r.items.single.unitPriceKurus, 3943);
+      expect(r.totalKurus, 90000);
+    });
+
+    test('tutarı alt satıra düşen ürün ve küçük harfli tartı satırı', () {
+      final r = parser.parseText('''
+OTOYOL A.S.
+FİŞ NO 0313
+OTOYOL GEÇİŞ ÜCRETİ
+\$18 *37,00
+0,350 kg x 56,95
+ICIM KASAR      *19,93
+TOPKDV
+TOPLAM *6,17
+*57,93
+''');
+      expect(r.items.map((i) => (i.name, i.lineTotalKurus)), [
+        ('OTOYOL GEÇİŞ ÜCRETİ', 3700),
+        ('ICIM KASAR', 1993),
+      ]);
+      expect(r.items.last.qty, 0.35);
+      expect(r.totalKurus, 5793); // TOPLAM'ın yanındaki tutar kaymış KDV'dir
+    });
+
     test('miktar × fiyat tutmazsa güven düşer', () {
       final r = parser.parseText('M\n3 AD X 10,00\nKALEM   25,00\nTOPLAM 25,00\n');
       expect(r.items.single.confidence, 0.6);
@@ -142,8 +202,7 @@ T0PLAM  *47,OO
         } else {
           left.add(OcrLine(text: m[1]!, left: 10, top: y, right: 250, bottom: y + 22));
           final dy = rng.nextInt(7) - 3;
-          right.add(OcrLine(
-            text: m[2]!, left: 320, top: y + dy, right: 400, bottom: y + dy + 22));
+          right.add(OcrLine(text: m[2]!, left: 320, top: y + dy, right: 400, bottom: y + dy + 22));
         }
       }
       return [...left, ...right]; // bloklar sırayla
@@ -168,6 +227,61 @@ T0PLAM  *47,OO
         expect(parser.parseOcr(rotated).toJson(), fromText.toJson());
       });
     }
+
+    /// Fotoğraf 90°'nin katı kadar dönük çekilmiş gibi: kutular döner, yazı yönü kaydedilir.
+    /// [quarter] 1: fişin üstü sağda (yazı yukarıdan aşağı), 3: üstü solda, 2: ters.
+    List<OcrLine> turn(List<OcrLine> lines, int quarter) => [
+          for (final l in lines)
+            switch (quarter) {
+              1 => OcrLine(
+                  text: l.text,
+                  left: 2000 - l.bottom,
+                  right: 2000 - l.top,
+                  top: l.left,
+                  bottom: l.right,
+                  angle: 88),
+              2 => OcrLine(
+                  text: l.text,
+                  left: 2000 - l.right,
+                  right: 2000 - l.left,
+                  top: 2000 - l.bottom,
+                  bottom: 2000 - l.top,
+                  angle: -178),
+              _ => OcrLine(
+                  text: l.text,
+                  left: l.top,
+                  right: l.bottom,
+                  top: 2000 - l.right,
+                  bottom: 2000 - l.left,
+                  angle: -91),
+            },
+        ];
+
+    for (final quarter in [1, 2, 3]) {
+      test('yan ya da ters çekilmiş fiş düzeltilir (${quarter * 90}°)', () {
+        final fromText = parser.parseText(marketReceipt);
+        final turned = turn(simulateMlKit(marketReceipt), quarter);
+        expect(parser.parseOcr(turned).toJson(), fromText.toJson());
+      });
+    }
+
+    test('yazı yönü yoksa ya da dağınıksa kutulara dokunulmaz', () {
+      final lines = simulateMlKit(marketReceipt);
+      expect(identical(uprightLines(lines), lines), isTrue);
+      final mixed = [
+        for (final (i, l) in lines.indexed)
+          OcrLine(
+              text: l.text,
+              left: l.left,
+              top: l.top,
+              right: l.right,
+              bottom: l.bottom,
+              angle: i.isEven ? 0 : 90),
+      ];
+      expect(identical(uprightLines(mixed), mixed), isTrue);
+      expect(OcrLine.fromJson(lines.first.toJson()).angle, isNull);
+      expect(OcrLine.fromJson({...lines.first.toJson(), 'angle': 90}).angle, 90);
+    });
 
     test('eğiklik tahmini', () {
       final rotated = rotate(simulateMlKit(marketReceipt), 0.04);

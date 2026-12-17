@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:receipt_parser/receipt_parser.dart';
@@ -45,3 +47,10 @@ final pickReceiptImageProvider = Provider<PickReceiptImage>((ref) {
     return file?.path;
   };
 });
+
+/// Seçilen fotoğrafın baytları. Web'de yol bir `blob:` adresidir; ikisini de [XFile] okur.
+typedef ReadReceiptImage = Future<Uint8List> Function(String path);
+
+final readReceiptImageProvider = Provider<ReadReceiptImage>(
+  (ref) => (path) => XFile(path).readAsBytes(),
+);

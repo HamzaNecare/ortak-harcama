@@ -36,7 +36,7 @@ def test_all_tables_exist(conn):
     expected = {
         "users", "device_tokens", "groups", "group_members", "expenses",
         "expense_items", "item_assignments", "expense_shares", "receipts",
-        "payments", "payment_events",
+        "payments", "payment_events", "recurring_expenses", "recurring_participants",
     }
     rows = conn.execute(
         text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")

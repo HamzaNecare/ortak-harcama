@@ -5,6 +5,7 @@ Neye karşı (OWASP API4: sınırsız kaynak tüketimi, API2: kimlik doğrulama)
   değiştirse de tek bir hesaba sınırsız deneme yapamaz.
 - Davet kodu tahmini: gruba katılma kullanıcı başına sınırlanır.
 - Toplu hesap açma: kayıt IP başına sınırlanır.
+- Yapay zekâ kotasının/faturasının tüketilmesi: kullanıcı başına ve toplamda sınırlanır.
 
 Sayaçlar süreç belleğindedir; tek süreçli dağıtım için yeterlidir. Birden çok
 süreç/sunucu kullanılırsa aynı arayüzle Redis tabanlı bir sayaca geçilmelidir.
@@ -35,6 +36,9 @@ RULES: dict[str, Rule] = {
     "register-ip": Rule(10, 60 * 60),
     "join-user": Rule(20, 60 * 60),
     "payment-user": Rule(30, 60),
+    "receipt-ai-user": Rule(20, 60 * 60),
+    # Tüm kullanıcılar için ortak günlük tavan (çok hesap açılsa da aşılmaz)
+    "receipt-ai-all": Rule(200, 24 * 60 * 60),
 }
 
 

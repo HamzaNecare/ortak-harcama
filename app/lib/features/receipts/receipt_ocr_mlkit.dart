@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
@@ -33,6 +34,7 @@ class MlKitReceiptOcr implements ReceiptOcr {
               top: line.boundingBox.top,
               right: line.boundingBox.right,
               bottom: line.boundingBox.bottom,
+              angle: _direction(line.cornerPoints),
             ),
       ];
       return OcrResult(lines: lines, elapsedMs: watch.elapsedMilliseconds);
@@ -49,4 +51,13 @@ class MlKitReceiptOcr implements ReceiptOcr {
 
   @override
   Future<void> dispose() => _recognizer.close();
+}
+
+/// Yazının yönü (derece): ML Kit köşeleri yazıya göre sol üstten saat yönünde verir,
+/// ilk iki köşe satırın yönünü gösterir. Yan çekilmiş fişi düzeltmek için.
+double? _direction(List<Point<int>> corners) {
+  if (corners.length < 2) return null;
+  final (a, b) = (corners[0], corners[1]);
+  if (a == b) return null;
+  return atan2((b.y - a.y).toDouble(), (b.x - a.x).toDouble()) * 180 / pi;
 }

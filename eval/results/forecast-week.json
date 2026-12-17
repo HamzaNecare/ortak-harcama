@@ -1,0 +1,118 @@
+{
+  "dataset": "UCI Online Retail II (CC BY 4.0, doi:10.24432/C5CG6D)",
+  "period": "week",
+  "window": 8,
+  "periods": [
+    "2009-12-07/2009-12-13",
+    "2011-11-28/2011-12-04",
+    104
+  ],
+  "cutoff": "2011-06-01",
+  "train_rows": 63270,
+  "train_people": 3755,
+  "test_rows": 7393,
+  "test_people": 661,
+  "test_regular_rows": 49,
+  "best_baseline": "Son 8 hafta ortalaması",
+  "rf_params": {
+    "max_features": 1.0,
+    "min_samples_leaf": 50
+  },
+  "elastic_net": {
+    "alpha": 0.0031339549207320297,
+    "l1_ratio": 1.0
+  },
+  "results": {
+    "Geçen haftanın aynısı": {
+      "relative_error": 1.7456293994868395,
+      "mae": 168.7882483430272,
+      "wape": 2.1330580813991133,
+      "regular": {
+        "relative_error": 1.3632094398921226,
+        "mae": 1421.4208163265307,
+        "wape": 1.563608689356515
+      }
+    },
+    "Son 4 hafta ortalaması": {
+      "relative_error": 1.6746112577246735,
+      "mae": 150.376971121331,
+      "wape": 1.900385937146478,
+      "regular": {
+        "relative_error": 1.0953762361533874,
+        "mae": 1175.3184693877552,
+        "wape": 1.2928881794803584
+      }
+    },
+    "Son 8 hafta ortalaması": {
+      "relative_error": 1.6143583734952789,
+      "mae": 141.6288713986203,
+      "wape": 1.7898320034834518,
+      "regular": {
+        "relative_error": 1.0210466944261978,
+        "mae": 974.3487244897959,
+        "wape": 1.071814985806217
+      }
+    },
+    "Linear Regression": {
+      "relative_error": 1.260966289896811,
+      "mae": 112.25526788028598,
+      "wape": 1.4186236819345377,
+      "diff_vs_best_baseline_ci95": [
+        -0.3654245893912311,
+        -0.34180953404054004
+      ],
+      "regular": {
+        "relative_error": 1.0074580393820967,
+        "mae": 918.0403232123755,
+        "wape": 1.0098739304130036
+      }
+    },
+    "Elastic Net": {
+      "relative_error": 1.261731340890259,
+      "mae": 112.1026984313239,
+      "wape": 1.4166955886029344,
+      "diff_vs_best_baseline_ci95": [
+        -0.36474550620608615,
+        -0.3412137156979625
+      ],
+      "regular": {
+        "relative_error": 0.989206541910039,
+        "mae": 888.2717142179088,
+        "wape": 0.9771275015165297
+      }
+    },
+    "Random Forest": {
+      "relative_error": 1.2571586261799907,
+      "mae": 110.28785138746912,
+      "wape": 1.393760495719392,
+      "diff_vs_best_baseline_ci95": [
+        -0.368369715105015,
+        -0.3458540894672766
+      ],
+      "regular": {
+        "relative_error": 0.9767536514480093,
+        "mae": 840.2811254902815,
+        "wape": 0.9243363078883263
+      }
+    }
+  },
+  "interval_80": {
+    "model": "Random Forest",
+    "coverage": 0.854051129446774,
+    "mean_relative_width": 1.3549651035079608
+  },
+  "linear_coefficients": {
+    "lag1": -0.0424,
+    "lag2": -0.017,
+    "lag3": 0.0084,
+    "lag4": 0.0125,
+    "lag5": 0.0274,
+    "lag6": 0.0304,
+    "lag7": 0.0281,
+    "std": 0.0514,
+    "active_share": 0.6252,
+    "slope": -0.0837
+  },
+  "linear_intercept": 0.28594097991522494,
+  "seconds": 45.7
+}

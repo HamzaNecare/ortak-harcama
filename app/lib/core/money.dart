@@ -33,6 +33,28 @@ int? parseUserAmount(String input) {
 /// 123456 → `1.234,56 ₺`
 String formatTl(int kurus) => '${formatKurus(kurus)} ₺';
 
+const _months = [
+  'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', //
+  'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
+];
+
+/// "2026-12" → `Aralık 2026`
+String monthName(String yearMonth) {
+  final [year, month] = yearMonth.split('-');
+  return '${_months[int.parse(month) - 1]} $year';
+}
+
+/// Tahmin gibi kuruşuna kadar kesin olmayan tutarlar: 85049 → `850 ₺`
+String formatTlWhole(int kurus) {
+  final text = formatKurus((kurus / 100).round() * 100);
+  return '${text.substring(0, text.length - 3)} ₺';
+}
+
+/// Haftanın günleri: `14–20 Aralık`, ay değişiyorsa `28 Aralık – 3 Ocak`.
+String weekRange(DateTime start, DateTime end) => start.month == end.month
+    ? '${start.day}–${end.day} ${_months[end.month - 1]}'
+    : '${start.day} ${_months[start.month - 1]} – ${end.day} ${_months[end.month - 1]}';
+
 /// Sunucudan gelen ISO zamanı `16.11.2026` biçiminde gösterir.
 String formatDate(DateTime dt) {
   final l = dt.toLocal();

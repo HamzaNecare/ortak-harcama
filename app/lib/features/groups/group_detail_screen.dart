@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/money.dart';
 import '../balances/balance_widgets.dart';
@@ -10,6 +11,7 @@ import '../expenses/expenses_repository.dart';
 import '../receipts/receipt_import.dart';
 import 'group_models.dart';
 import 'groups_repository.dart';
+import 'invite.dart';
 
 class GroupDetailScreen extends ConsumerWidget {
   const GroupDetailScreen({super.key, required this.groupId});
@@ -72,7 +74,7 @@ class _DetailBody extends StatelessWidget {
       children: [
         MyBalanceCard(groupId: group.id),
         const SizedBox(height: 16),
-        _InviteCard(code: group.inviteCode),
+        _InviteCard(groupName: group.name, code: group.inviteCode),
         const SizedBox(height: 24),
         Text('Üyeler (${group.members.length})', style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
@@ -92,7 +94,21 @@ class _DetailBody extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 24),
-        Text('Harcamalar', style: theme.textTheme.titleMedium),
+        Row(
+          children: [
+            Expanded(child: Text('Harcamalar', style: theme.textTheme.titleMedium)),
+            TextButton.icon(
+              onPressed: () => context.push('/groups/${group.id}/summary'),
+              icon: const Icon(Icons.bar_chart),
+              label: const Text('Özet'),
+            ),
+            TextButton.icon(
+              onPressed: () => context.push('/groups/${group.id}/recurring'),
+              icon: const Icon(Icons.event_repeat),
+              label: const Text('Düzenli'),
+            ),
+          ],
+        ),
         const SizedBox(height: 8),
         _ExpensesSection(groupId: group.id),
         const SizedBox(height: 80), // FAB için boşluk
@@ -121,7 +137,20 @@ class _ExpensesSection extends ConsumerWidget {
             children: [
               for (final e in value)
                 ListTile(
-                  title: Text(e.title),
+                  leading: Tooltip(message: e.category.label, child: Icon(e.category.icon)),
+                  title: e.recurring
+                      ? Row(
+                          children: [
+                            Flexible(child: Text(e.title)),
+                            const SizedBox(width: 6),
+                            const Icon(
+                              Icons.event_repeat,
+                              size: 16,
+                              semanticLabel: 'Düzenli harcama',
+                            ),
+                          ],
+                        )
+                      : Text(e.title),
                   subtitle: Text(
                     '${e.payer.name} ödedi · '
                     '${e.myShareKurus > 0 ? 'senin payın ${formatTl(e.myShareKurus)}' : 'sana düşen yok'}',
@@ -153,14 +182,66 @@ class _ExpensesSection extends ConsumerWidget {
   }
 }
 
-class _InviteCard extends StatelessWidget {
-  const _InviteCard({required this.code});
+class _InviteCard extends ConsumerWidget {
+  const _InviteCard({required this.groupName, required this.code});
 
+  final String groupName;
   final String code;
 
+  void _showQr(BuildContext context, String data, {required bool isLink}) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('"$groupName" grubuna davet', textAlign: TextAlign.center),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Koyu temada da okunabilsin diye her zaman beyaz zemin üstünde siyah
+              Container(
+                width: 240,
+                height: 240,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: QrImageView(
+                  data: data,
+                  padding: EdgeInsets.zero,
+                  errorCorrectionLevel: QrErrorCorrectLevel.M,
+                  semanticsLabel: 'Davet karekodu, kod $code',
+                ),
+              ),
+              const SizedBox(height: 12),
+              SelectableText(
+                code,
+                style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                      fontFamily: 'monospace',
+                      letterSpacing: 3,
+                    ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                isLink
+                    ? 'Arkadaşın telefonunun kamerasıyla okutsun; katılma sayfası açılır.'
+                    : 'Arkadaşın uygulamada "Gruba katıl"a dokunup karekodu okutsun.',
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Kapat')),
+        ],
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final webAppUrl = ref.watch(webAppUrlProvider);
     return Card(
       margin: EdgeInsets.zero,
       color: theme.colorScheme.primaryContainer,
@@ -187,6 +268,16 @@ class _InviteCard extends StatelessWidget {
                 ],
               ),
             ),
+            IconButton.filledTonal(
+              tooltip: 'Karekodu göster',
+              icon: const Icon(Icons.qr_code_2),
+              onPressed: () => _showQr(
+                context,
+                inviteQrData(code, webAppUrl: webAppUrl),
+                isLink: webAppUrl != null,
+              ),
+            ),
+            const SizedBox(width: 4),
             IconButton.filledTonal(
               tooltip: 'Kodu kopyala',
               icon: const Icon(Icons.copy),

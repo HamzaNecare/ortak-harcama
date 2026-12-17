@@ -5,7 +5,9 @@
 //       --labels ../../dataset/labels --out ../../eval/results/mlkit-emulator.json
 //
 // --ocr klasöründeki her rXXX.json: {"id", "engine", "elapsed_ms", "lines": [OcrLine...]}
-// (app/integration_test/ocr_dataset_dump_test.dart veya sunucudaki Tesseract üretir)
+// (app/integration_test/ocr_dataset_dump_test.dart üretir)
+// ya da yapay zekâ için: {"id", "engine", "elapsed_ms", "receipt": {...}}
+// (eval/run_ai_eval.py üretir; ayrıştırıcı kullanılmaz, aynı ölçütlerle puanlanır)
 import 'dart:convert';
 import 'dart:io';
 
@@ -47,10 +49,13 @@ void main(List<String> args) {
       continue;
     }
     final ocr = jsonDecode(ocrFile.readAsStringSync()) as Map<String, dynamic>;
-    final lines = [
-      for (final l in ocr['lines'] as List) OcrLine.fromJson(l as Map<String, dynamic>),
-    ];
-    scores.add(scoreReceipt(parser.parseOcr(lines), label, ocrMs: ocr['elapsed_ms'] as int?));
+    final ai = ocr['receipt'] as Map<String, dynamic>?;
+    final prediction = ai != null
+        ? ParsedReceipt.fromApi(ai)
+        : parser.parseOcr([
+            for (final l in ocr['lines'] as List) OcrLine.fromJson(l as Map<String, dynamic>),
+          ]);
+    scores.add(scoreReceipt(prediction, label, ocrMs: ocr['elapsed_ms'] as int?));
   }
 
   final report = EvaluationReport(scores);

@@ -102,9 +102,14 @@ class _Body extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text('${_who(e.payer)} ödedi · ${e.splitType.label} bölüşüm'),
                 Text(
-                  '${formatDate(e.createdAt)} · ekleyen: ${_who(e.createdBy)}',
+                  '${formatDate(e.spentOn)} · ${e.category.label} · ekleyen: ${_who(e.createdBy)}',
                   style: theme.textTheme.bodySmall,
                 ),
+                if (e.recurring)
+                  Text(
+                    'Düzenli harcama: kendiliğinden eklendi',
+                    style: theme.textTheme.bodySmall,
+                  ),
               ],
             ),
           ),

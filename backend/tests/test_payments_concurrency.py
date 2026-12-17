@@ -8,6 +8,7 @@ böyle sınanabilir. Oluşturulan veriler test sonunda silinir.
 import threading
 import uuid
 from collections.abc import Callable
+from datetime import date
 
 import pytest
 from sqlalchemy import delete, func, select
@@ -20,11 +21,14 @@ from app.models import (
     GroupMember,
     Payment,
     PaymentEvent,
+    RecurringExpense,
+    RecurringParticipant,
     User,
 )
-from app.models.enums import MemberRole, PaymentStatus, SplitType
+from app.models.enums import ExpenseCategory, MemberRole, PaymentStatus, SplitType
 from app.payments.provider import SimulatedBank
 from app.services.payments import PaymentError, create_payment, process_event
+from app.services.recurring import run_due
 
 THREADS = 20
 bank = SimulatedBank("test-gizli-anahtar")
@@ -159,3 +163,27 @@ def test_conflicting_callbacks_first_wins(world):
     final = _payments(make, gid)[0]
     assert final.status in {PaymentStatus.SUCCEEDED, PaymentStatus.FAILED}
     assert results[0] == final.status
+
+
+def test_due_recurring_expense_added_once(world):
+    """Birden çok sunucu süreci günü gelmiş aynı düzenli harcamayı aynı anda işliyor.
+
+    Tarihler bilerek geçmişte: geliştirme veritabanındaki gerçek kurallara dokunulmaz.
+    """
+    make, gid, ids = world
+    with make() as s:
+        rule = RecurringExpense(
+            group_id=gid, payer_id=ids["ayse"], created_by=ids["ayse"], title="Kira",
+            category=ExpenseCategory.HOUSING, amount_kurus=30000, split_type=SplitType.EQUAL,
+            day_of_month=1, next_on=date(2020, 1, 1),
+        )
+        s.add(rule)
+        s.flush()
+        s.add_all(RecurringParticipant(recurring_id=rule.id, user_id=uid) for uid in ids.values())
+        s.commit()
+
+    _race(make, lambda s: run_due(s, date(2020, 2, 15)))
+    with make() as s:
+        days = s.scalars(select(Expense.spent_on).where(Expense.recurring_id == rule.id)).all()
+        assert sorted(days) == [date(2020, 1, 1), date(2020, 2, 1)]
+        assert s.get(RecurringExpense, rule.id).next_on == date(2020, 3, 1)

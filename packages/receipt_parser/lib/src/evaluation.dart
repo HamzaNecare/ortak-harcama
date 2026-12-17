@@ -23,12 +23,14 @@ class LabeledItem {
   const LabeledItem({required this.name, required this.qty, required this.lineTotalKurus});
 
   final String name;
-  final double qty;
+
+  /// Etiketlenmemişse null: satırın adedi denetlenmez (ör. adet yazmayan açık veri setleri).
+  final double? qty;
   final int lineTotalKurus;
 
   factory LabeledItem.fromJson(Map<String, dynamic> j) => LabeledItem(
         name: j['name'] as String,
-        qty: (j['qty'] as num? ?? 1).toDouble(),
+        qty: (j['qty'] as num?)?.toDouble(),
         lineTotalKurus: j['line_total_kurus'] as int,
       );
 }
@@ -99,6 +101,7 @@ class ReceiptScore {
     required this.qtyCorrect,
     required this.priceCorrect,
     required this.consistent,
+    this.qtyLabeled,
     this.ocrMs,
   });
 
@@ -111,6 +114,9 @@ class ReceiptScore {
   final int nameCorrect;
   final int qtyCorrect;
   final int priceCorrect;
+
+  /// Adedi etiketli satır sayısı; boşsa hepsi etiketli sayılır.
+  final int? qtyLabeled;
 
   /// Ayrıştırıcının kendi tutarlılık denetimi (kalemler = fiş toplamı) geçti mi?
   final bool consistent;
@@ -125,6 +131,7 @@ class ReceiptScore {
         'correct_lines': correctLines,
         'name_correct': nameCorrect,
         'qty_correct': qtyCorrect,
+        'qty_labeled_lines': qtyLabeled ?? labeledLines,
         'price_correct': priceCorrect,
         'consistent': consistent,
         'ocr_ms': ocrMs,
@@ -153,10 +160,11 @@ ReceiptScore scoreReceipt(ParsedReceipt prediction, LabeledReceipt label, {int? 
     matched++;
 
     final nameMatch = nameSimilarity(want.name, best.name) >= nameThreshold;
-    final qtyMatch = (want.qty - best.qty).abs() < 0.001;
+    final wantQty = want.qty;
+    final qtyMatch = wantQty == null || (wantQty - best.qty).abs() < 0.001;
     final priceMatch = want.lineTotalKurus == best.lineTotalKurus;
     if (nameMatch) nameOk++;
-    if (qtyMatch) qtyOk++;
+    if (wantQty != null && qtyMatch) qtyOk++;
     if (priceMatch) priceOk++;
     if (nameMatch && qtyMatch && priceMatch) correct++;
   }
@@ -170,6 +178,7 @@ ReceiptScore scoreReceipt(ParsedReceipt prediction, LabeledReceipt label, {int? 
     correctLines: correct,
     nameCorrect: nameOk,
     qtyCorrect: qtyOk,
+    qtyLabeled: label.items.where((i) => i.qty != null).length,
     priceCorrect: priceOk,
     consistent: prediction.isConsistent,
     ocrMs: ocrMs,
@@ -190,11 +199,13 @@ class EvaluationReport {
   /// (1a) Toplamı doğru okunan fiş oranı — hedef ≥ 0,90
   double get totalAccuracy => _ratio(scores.where((s) => s.totalCorrect).length, receipts);
 
-  /// (1b) Ad, adet ve fiyatı birlikte doğru olan satır oranı — hedef ≥ 0,75
+  /// (1b) Ad, adet ve fiyatı birlikte doğru olan satır oranı — hedef ≥ 0,75.
+  /// Adedi etiketlenmemiş satırda yalnızca ad ve fiyat aranır.
   double get lineAccuracy => _ratio(_sum((s) => s.correctLines), _sum((s) => s.labeledLines));
 
   double get nameAccuracy => _ratio(_sum((s) => s.nameCorrect), _sum((s) => s.labeledLines));
-  double get qtyAccuracy => _ratio(_sum((s) => s.qtyCorrect), _sum((s) => s.labeledLines));
+  double get qtyAccuracy =>
+      _ratio(_sum((s) => s.qtyCorrect), _sum((s) => s.qtyLabeled ?? s.labeledLines));
   double get priceAccuracy => _ratio(_sum((s) => s.priceCorrect), _sum((s) => s.labeledLines));
 
   /// Satır düzeyinde kesinlik / duyarlılık / F1 (tam doğru satırlar üzerinden)

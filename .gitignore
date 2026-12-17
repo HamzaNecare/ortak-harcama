@@ -28,6 +28,8 @@ GoogleService-Info.plist
 
 # Fiş veri seti: ham (karartılmamış) görüntüler asla repoya girmez
 dataset/raw/
+# Indirilen acik veri setleri (yeniden indirilebilir; kaynak ve lisans: dataset/README.md)
+dataset/external/
 
 # IDE / OS
 .idea/
@@ -39,3 +41,6 @@ Thumbs.db
 # Değerlendirme çıktıları (yeniden üretilebilir; raporlar eval/results altında tutulur)
 eval/ocr/
 eval/synthetic/
+
+# Harcama tahmini denemesi: indirilen açık veri ve önbelleği (yeniden indirilebilir)
+eval/forecast/data/

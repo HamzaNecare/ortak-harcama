@@ -1,0 +1,119 @@
+{
+  "model": "Elastic Net",
+  "period": "week",
+  "window": 8,
+  "features": [
+    "lag1",
+    "lag2",
+    "lag3",
+    "lag4",
+    "lag5",
+    "lag6",
+    "lag7",
+    "std",
+    "active_share",
+    "slope"
+  ],
+  "coefficients": {
+    "lag1": -0.053307989640561625,
+    "lag2": -0.02548491949751048,
+    "lag3": -0.0,
+    "lag4": 0.00594680185224816,
+    "lag5": 0.017919192891935155,
+    "lag6": 0.025982798324727992,
+    "lag7": 0.01979593910627659,
+    "std": 0.0,
+    "active_share": 0.5007666401966454,
+    "slope": -0.04923081122783449
+  },
+  "intercept": 0.4974309848969286,
+  "alpha": 0.0014253220323170736,
+  "l1_ratio": 1.0,
+  "trained_on": "UCI Online Retail II (CC BY 4.0, doi:10.24432/C5CG6D)",
+  "training_rows": 115438,
+  "evaluation": {
+    "relative_error": 1.262,
+    "best_baseline": "Son 8 hafta ortalaması",
+    "best_baseline_relative_error": 1.614
+  },
+  "examples": [
+    {
+      "history": [
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        1000
+      ],
+      "ratio": 0.989049
+    },
+    {
+      "history": [
+        0,
+        0,
+        500,
+        0,
+        0,
+        800,
+        0,
+        300
+      ],
+      "ratio": 0.661422
+    },
+    {
+      "history": [
+        100,
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800
+      ],
+      "ratio": 0.9015
+    },
+    {
+      "history": [
+        900,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ratio": 0.592847
+    },
+    {
+      "history": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2500
+      ],
+      "ratio": 0.100742
+    },
+    {
+      "history": [
+        350,
+        420,
+        0,
+        610,
+        380,
+        0,
+        450,
+        520
+      ],
+      "ratio": 0.81928
+    }
+  ]
+}

@@ -8,6 +8,7 @@ import '../balances/balance_widgets.dart';
 import '../system/health.dart';
 import 'group_models.dart';
 import 'groups_repository.dart';
+import 'invite.dart';
 
 /// Ana ekran: kullanıcının grupları.
 class GroupsScreen extends ConsumerWidget {
@@ -30,9 +31,16 @@ class GroupsScreen extends ConsumerWidget {
 
   Future<void> _joinGroup(BuildContext context, WidgetRef ref) async {
     final repo = ref.read(groupsRepositoryProvider);
+    final scanner = ref.read(inviteScannerProvider);
     final group = await showTextPrompt(
       context,
       title: 'Gruba katıl',
+      helper: scanner == null
+          ? 'Karekodla katılmak için onu telefonunun kamerasıyla okut.'
+          : null,
+      scan: scanner == null
+          ? null
+          : (icon: Icons.qr_code_scanner, tooltip: 'Karekodu okut', run: scanner),
       label: 'Davet kodu',
       hint: 'ör. K7M2QX9P',
       action: 'Katıl',

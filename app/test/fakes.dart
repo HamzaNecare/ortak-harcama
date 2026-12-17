@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ortak_harcama/app.dart';
@@ -6,13 +8,18 @@ import 'package:ortak_harcama/core/token_storage.dart';
 import 'package:ortak_harcama/features/auth/auth_models.dart';
 import 'package:ortak_harcama/features/auth/auth_repository.dart';
 import 'package:ortak_harcama/features/balances/balances.dart';
+import 'package:ortak_harcama/features/expenses/category.dart';
 import 'package:ortak_harcama/features/expenses/expense_models.dart';
 import 'package:ortak_harcama/features/expenses/expenses_repository.dart';
 import 'package:ortak_harcama/features/expenses/split.dart';
 import 'package:ortak_harcama/features/groups/group_models.dart';
 import 'package:ortak_harcama/features/groups/groups_repository.dart';
+import 'package:ortak_harcama/features/groups/invite.dart';
 import 'package:ortak_harcama/features/payments/payments_repository.dart';
+import 'package:ortak_harcama/features/receipts/receipt_ai.dart';
 import 'package:ortak_harcama/features/receipts/receipt_ocr.dart';
+import 'package:ortak_harcama/features/recurring/recurring.dart';
+import 'package:ortak_harcama/features/summary/summary.dart';
 import 'package:receipt_parser/receipt_parser.dart';
 import 'package:ortak_harcama/features/system/health.dart';
 
@@ -133,7 +140,8 @@ class FakeExpensesRepository implements ExpensesRepository {
       serviceKurus: e.serviceKurus,
       payer: me,
       createdBy: me,
-      createdAt: DateTime(2026, 11, 16),
+      spentOn: DateTime(2026, 11, 16),
+      category: e.category,
       shares: [
         for (final s in shares.entries)
           ShareLine(person: PersonRef(userId: s.key, name: s.key), amountKurus: s.value),
@@ -156,7 +164,8 @@ class FakeExpensesRepository implements ExpensesRepository {
             myShareKurus: d.shares
                 .where((s) => s.person.userId == testUser.id)
                 .fold(0, (sum, s) => sum + s.amountKurus),
-            createdAt: d.createdAt,
+            spentOn: d.spentOn,
+            category: d.category,
           ),
       ];
 
@@ -185,6 +194,86 @@ class FakeBalancesRepository implements BalancesRepository {
     calls++;
     return balances;
   }
+}
+
+/// Aya göre hazır özet döndürür; istenen ayları kaydeder.
+class FakeSummaryRepository implements SummaryRepository {
+  FakeSummaryRepository(this.byMonth, {this.current = '2026-12', this.week});
+
+  final Map<String, Map<ExpenseCategory, Amounts>> byMonth;
+  final String current;
+  final requested = <String?>[];
+
+  /// Boşsa geçmişi yetmeyen yeni bir grubun haftası döner.
+  final WeekForecast? week;
+
+  @override
+  Future<WeekForecast> forecast(String groupId) async =>
+      week ??
+      WeekForecast(
+        weekStart: DateTime(2026, 12, 14),
+        weekEnd: DateTime(2026, 12, 20),
+        historyWeeks: 8,
+        available: false,
+        weeksUntilAvailable: 8,
+        predictedKurus: null,
+        spentSoFarKurus: 0,
+        recurringKurus: 0,
+        usualKurus: null,
+        groupPredictedKurus: 0,
+        groupSpentSoFarKurus: 0,
+        membersWithoutForecast: 3,
+      );
+
+  static Amounts _sum(Iterable<Amounts> all) => Amounts(
+        totalKurus: all.fold(0, (s, a) => s + a.totalKurus),
+        myShareKurus: all.fold(0, (s, a) => s + a.myShareKurus),
+      );
+
+  @override
+  Future<GroupSpending> get(String groupId, {String? month}) async {
+    requested.add(month);
+    final m = month ?? current;
+    final categories = byMonth[m] ?? const {};
+    return GroupSpending(
+      month: m,
+      amounts: _sum(categories.values),
+      expenseCount: categories.length,
+      byCategory: categories,
+      byMonth: {for (final e in byMonth.entries) e.key: _sum(e.value.values)},
+    );
+  }
+}
+
+/// Kuralları saklar; sıradaki tarihi sunucu gibi hesaplar.
+class FakeRecurringRepository implements RecurringRepository {
+  final created = <NewExpense>[];
+  final rules = <RecurringExpense>[];
+
+  @override
+  Future<List<RecurringExpense>> list(String groupId) async => List.of(rules);
+
+  @override
+  Future<void> create(String groupId, NewExpense expense, {required int dayOfMonth}) async {
+    created.add(expense);
+    const me = PersonRef(userId: 'u1', name: 'Ayşe');
+    rules.add(
+      RecurringExpense(
+        id: 'r${rules.length + 1}',
+        title: expense.title,
+        category: expense.category,
+        amountKurus: expense.amountKurus!,
+        myShareKurus: splitRatio(expense.amountKurus!, expense.participants)['u1'] ?? 0,
+        payer: me,
+        createdBy: me,
+        dayOfMonth: dayOfMonth,
+        nextOn: firstDue(dayOfMonth, DateTime(2026, 12, 14)),
+      ),
+    );
+  }
+
+  @override
+  Future<void> stop(String groupId, String id) async => rules.removeWhere((r) => r.id == id);
 }
 
 /// Sunucunun ödeme kurallarını taklit eder: kullanıcıya özel idempotentlik anahtarı,
@@ -302,6 +391,30 @@ class FakeReceiptOcr implements ReceiptOcr {
   Future<void> dispose() async {}
 }
 
+/// Sunucudaki yapay zekâ okuyucusu; varsayılan olarak kapalı (anahtar tanımlı değil).
+class FakeAiReceipts implements AiReceiptRepository {
+  FakeAiReceipts({this.enabled = true, this.result, this.error, this.statusFails = false});
+
+  final bool enabled;
+  final ParsedReceipt? result;
+  final ApiException? error;
+  final bool statusFails;
+  final sent = <Uint8List>[];
+
+  @override
+  Future<bool> isEnabled() async =>
+      statusFails ? throw ApiException('Sunucuya ulaşılamıyor.') : enabled;
+
+  @override
+  Future<ParsedReceipt> read(Uint8List image) async {
+    sent.add(image);
+    if (error != null) throw error!;
+    return result!;
+  }
+}
+
+final fakePhoto = Uint8List.fromList([1, 2, 3]);
+
 /// Sahte depolarla uygulamanın tamamını kurar.
 Widget testApp({
   String? token,
@@ -311,6 +424,11 @@ Widget testApp({
   FakePaymentsRepository? payments,
   MemoryTokenStorage? storage,
   ReceiptOcr? ocr,
+  FakeAiReceipts? ai,
+  FakeSummaryRepository? summary,
+  FakeRecurringRepository? recurring,
+  String? webAppUrl,
+  InviteScanner? scanner,
   String? pickedImage = '/tmp/fis.jpg',
 }) {
   return ProviderScope(
@@ -323,11 +441,17 @@ Widget testApp({
       paymentsRepositoryProvider.overrideWithValue(
         payments ?? FakePaymentsRepository(balances ?? FakeBalancesRepository()),
       ),
+      summaryRepositoryProvider.overrideWithValue(summary ?? FakeSummaryRepository({})),
+      recurringRepositoryProvider.overrideWithValue(recurring ?? FakeRecurringRepository()),
+      webAppUrlProvider.overrideWithValue(webAppUrl),
+      inviteScannerProvider.overrideWithValue(scanner),
       // Testlerde bekleyen ödeme için arka planda zamanlayıcı çalışmasın
       paymentPollIntervalProvider.overrideWithValue(null),
       // Testlerde gerçek ML Kit yok; varsayılan olarak OCR kapalı (web gibi)
       receiptOcrProvider.overrideWithValue(ocr),
       pickReceiptImageProvider.overrideWithValue((_) async => pickedImage),
+      aiReceiptRepositoryProvider.overrideWithValue(ai ?? FakeAiReceipts(enabled: false)),
+      readReceiptImageProvider.overrideWithValue((_) async => fakePhoto),
       backendHealthProvider.overrideWith(
         (ref) async => const BackendHealth(apiOk: true, databaseOk: true),
       ),

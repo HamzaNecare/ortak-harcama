@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/.env — sunucu hangi klasörden başlatılırsa başlatılsın bulunur
@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     payment_webhook_secret: str = _DEV_WEBHOOK_SECRET
     # Bu süre içinde banka onayı gelmeyen ödeme "başarısız (zaman aşımı)" olur
     payment_pending_minutes: int = 15
+    # Yapay zekâ ile fiş okuma (app/receipts/reader.py). Anahtar boşsa özellik kapalıdır.
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = "gemini-3.8-flash"
+    # Günü gelen düzenli harcamalar bu aralıkla eklenir (app/services/recurring.py); 0: kapalı
+    recurring_check_seconds: int = 3600
     # Giriş/kayıt/katılma/ödeme istek sınırları (app/core/ratelimit.py)
     rate_limit_enabled: bool = True
 

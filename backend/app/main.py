@@ -1,8 +1,18 @@
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import api_router
+from app.core.clock import today
 from app.core.config import get_settings
+from app.core.db import SessionLocal
+from app.services.recurring import run_due
+
+log = logging.getLogger(__name__)
 
 # API yanıtları HTML değildir; tarayıcıda içerik çalıştırılmasına ve çerçeveye
 # gömülmeye izin verilmez. /docs (Swagger) CDN'den betik yüklediği için hariç tutulur.
@@ -17,11 +27,38 @@ _SECURITY_HEADERS = {
 _DOC_PATHS = ("/docs", "/redoc", "/openapi.json")
 
 
+def _add_due_recurring() -> None:
+    with SessionLocal() as db:
+        run_due(db, today())
+
+
+async def _recurring_loop(every_s: int) -> None:
+    while True:
+        try:
+            # Veritabanı işi eşzamanlıdır (senkron); istekleri bekletmesin diye ayrı iş parçacığında
+            await asyncio.to_thread(_add_due_recurring)
+        except Exception:  # veritabanı geçici olarak kapalı olabilir; sonraki turda yeniden dene
+            log.exception("Düzenli harcamalar denetlenemedi")
+        await asyncio.sleep(every_s)
+
+
+@contextlib.asynccontextmanager
+async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
+    every_s = get_settings().recurring_check_seconds
+    task = asyncio.create_task(_recurring_loop(every_s)) if every_s > 0 else None
+    yield
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
         title=settings.app_name,
         version="0.3.0",
+        lifespan=_lifespan,
         # Üretimde API şeması herkese açık listelenmez
         docs_url=None if settings.is_production else "/docs",
         redoc_url=None if settings.is_production else "/redoc",

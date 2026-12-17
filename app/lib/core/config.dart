@@ -12,6 +12,8 @@ import 'package:flutter/foundation.dart';
 class AppConfig {
   static const _override = String.fromEnvironment('API_BASE_URL');
 
+  static const _webApp = String.fromEnvironment('WEB_APP_URL');
+
   static String get apiBaseUrl => resolve(_override, Uri.base);
 
   /// Test edilebilsin diye ayrı: [override] derleme ayarı, [page] sayfanın adresi.
@@ -21,5 +23,15 @@ class AppConfig {
     if (kIsWeb) return 'http://localhost:8000';
     if (defaultTargetPlatform == TargetPlatform.android) return 'http://10.0.2.2:8000';
     return 'http://localhost:8000'; // iOS simülatörü / masaüstü
+  }
+
+  /// Davet karekodundaki bağlantının başı: uygulamanın web adresi.
+  /// Web'de sayfanın kendi adresidir. Telefon uygulamasında web sürümü yayınlandıysa
+  /// `--dart-define=WEB_APP_URL=https://…` ile verilir; verilmezse `null`.
+  static String? get webAppUrl => resolveWebApp(_webApp, kIsWeb ? Uri.base : null);
+
+  static String? resolveWebApp(String override, Uri? page) {
+    if (override.isNotEmpty) return override.endsWith('/') ? override : '$override/';
+    return page == null ? null : '${page.origin}${page.path}';
   }
 }

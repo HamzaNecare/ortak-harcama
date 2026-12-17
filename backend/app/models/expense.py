@@ -4,21 +4,26 @@ Tüm tutarlar KURUŞ cinsinden tamsayıdır (BigInteger). float kullanılmaz.
 """
 
 import uuid
+from datetime import date
 
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    Date,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
+    UniqueConstraint,
     Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.clock import today
 from app.models.base import Base, Timestamps, UUIDPk
-from app.models.enums import SplitType
+from app.models.enums import ExpenseCategory, SplitType
 
 
 class Expense(UUIDPk, Timestamps, Base):
@@ -27,6 +32,10 @@ class Expense(UUIDPk, Timestamps, Base):
         CheckConstraint("total_kurus >= 0", name="total_nonneg"),
         CheckConstraint("discount_kurus >= 0", name="discount_nonneg"),
         CheckConstraint("service_kurus >= 0", name="service_nonneg"),
+        # Düzenli bir harcamanın aynı günü iki kez eklenemez (elle eklenenlerde recurring_id
+        # boştur; boş değerler benzersizlik kısıtına takılmaz)
+        UniqueConstraint("recurring_id", "spent_on", name="uq_expenses_recurring_day"),
+        Index("ix_expenses_group_id_spent_on", "group_id", "spent_on"),
     )
 
     group_id: Mapped[uuid.UUID] = mapped_column(
@@ -40,8 +49,20 @@ class Expense(UUIDPk, Timestamps, Base):
     discount_kurus: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     service_kurus: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     split_type: Mapped[SplitType] = mapped_column(Enum(SplitType, name="split_type"))
+    category: Mapped[ExpenseCategory] = mapped_column(
+        Enum(ExpenseCategory, name="expense_category"),
+        default=ExpenseCategory.OTHER,
+        server_default=ExpenseCategory.OTHER.value,
+    )
+    # Harcamanın ait olduğu gün (Türkiye takvimi). created_at'ten ayrıdır: geç eklenen
+    # düzenli bir gider kendi ayının özetinde görünmelidir.
+    spent_on: Mapped[date] = mapped_column(Date, default=today)
     receipt_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("receipts.id", ondelete="SET NULL"), nullable=True
+    )
+    # Bu harcamayı oluşturan düzenli harcama kuralı (elle eklendiyse boş)
+    recurring_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("recurring_expenses.id", ondelete="SET NULL"), nullable=True
     )
 
 

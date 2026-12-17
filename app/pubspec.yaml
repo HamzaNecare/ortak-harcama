@@ -16,6 +16,8 @@ dependencies:
   google_mlkit_text_recognition: ^1.0.3
   image_picker: ^1.2.4
   material_ui: ^1.1.0
+  mobile_scanner: ^7.5.1
+  qr_flutter: ^4.1.0
   receipt_parser:
     path: ../packages/receipt_parser
 

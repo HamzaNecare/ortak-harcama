@@ -17,6 +17,17 @@ class SplitType(enum.StrEnum):
     ITEMIZED = "ITEMIZED"
 
 
+class ExpenseCategory(enum.StrEnum):
+    GROCERIES = "GROCERIES"  # Market
+    DINING = "DINING"  # Yeme içme
+    HOUSING = "HOUSING"  # Kira ve ev
+    BILLS = "BILLS"  # Faturalar
+    TRANSPORT = "TRANSPORT"  # Ulaşım
+    TRAVEL = "TRAVEL"  # Tatil
+    LEISURE = "LEISURE"  # Eğlence
+    OTHER = "OTHER"  # Diğer
+
+
 class OcrEngine(enum.StrEnum):
     MLKIT = "MLKIT"
     TESSERACT = "TESSERACT"

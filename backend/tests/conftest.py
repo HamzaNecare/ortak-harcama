@@ -28,6 +28,12 @@ def _no_rate_limit(monkeypatch):
     limiter.reset()
 
 
+@pytest.fixture(autouse=True)
+def _no_background_jobs(monkeypatch):
+    """Düzenli harcama döngüsü testte açılmaz: geri alınmayan gerçek kayıtlara yazardı."""
+    monkeypatch.setattr(get_settings(), "recurring_check_seconds", 0)
+
+
 @pytest.fixture(scope="session")
 def db_engine():
     engine = create_engine(get_settings().database_url)

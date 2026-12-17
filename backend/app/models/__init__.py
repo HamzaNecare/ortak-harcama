@@ -5,6 +5,7 @@ from app.models.expense import Expense, ExpenseItem, ExpenseShare, ItemAssignmen
 from app.models.group import Group, GroupMember
 from app.models.payment import Payment, PaymentEvent
 from app.models.receipt import Receipt
+from app.models.recurring import RecurringExpense, RecurringParticipant
 from app.models.user import DeviceToken, User
 
 __all__ = [
@@ -19,5 +20,7 @@ __all__ = [
     "Payment",
     "PaymentEvent",
     "Receipt",
+    "RecurringExpense",
+    "RecurringParticipant",
     "User",
 ]
