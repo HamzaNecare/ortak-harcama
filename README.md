@@ -8,7 +8,7 @@ app/                     Flutter mobil uygulaması (Android öncelikli)
 packages/receipt_parser/ Saf Dart fiş ayrıştırıcı (uygulama + değerlendirme ortak kullanır)
 backend/                 FastAPI + PostgreSQL arka ucu
 dataset/                 Karartılmış fiş görüntüleri (images/) ve etiketleri (labels/)
-eval/                    OCR değerlendirme betikleri ve sonuçları
+eval/                    OCR ve harcama tahmini değerlendirme betikleri, sonuçları
 docs/                    Güvenlik kontrol listesi, dağıtım, rapor
 scripts/                 Geliştirme yardımcıları (Docker başlatma, APK imza anahtarı)
 ```
@@ -34,6 +34,41 @@ Ardışık düzeni sentetik fişlerle denemek için:
 python eval/make_synthetic_receipts.py --out eval/synthetic --count 12
 IMAGES=eval/synthetic/images LABELS=eval/synthetic/labels RUN=synthetic bash eval/run_mlkit_eval.sh
 ```
+
+### Açık Türkçe fiş veri setiyle ölçüm
+[SCU-CENG Turkish Receipt Dataset](https://github.com/SCU-CENG/Receipt-Dataset) (1.068 gerçek fiş, MIT).
+İndirme ve bizim biçimimize çevirme komutları [eval/prepare_scu.py](eval/prepare_scu.py) içinde; betik
+100 fişlik geliştirme ve 100 fişlik saklı küme seçer (`dataset/external/`, git'e girmez):
+```bash
+backend/.venv/Scripts/python -I eval/prepare_scu.py
+IMAGES=dataset/external/scu/dev/images LABELS=dataset/external/scu/dev/labels RUN=mlkit-scu-dev \
+    bash eval/run_mlkit_eval.sh
+```
+Ayrıştırıcıyı geliştirirken yalnızca **dev** kümesine bakılır; **holdout** kümesi son ölçüm içindir
+(15 Aralık 2026, emülatör: toplam %73, satır %49,1 — `eval/results/mlkit-scu-holdout.json`).
+
+### Yapay zekâ ile karşılaştırma
+Aynı fişleri Gemini'ye okutup aynı ölçütlerle puanlar (`GEMINI_API_KEY` gerekir). Görüntüler Google'a
+gönderildiği için yalnızca **karartılmış** fişlerle kullanılır:
+```bash
+backend/.venv/Scripts/python eval/run_ai_eval.py --images dataset/images --out eval/ocr/ai
+cd packages/receipt_parser && dart run bin/evaluate.dart --ocr ../../eval/ocr/ai \
+    --labels ../../dataset/labels --out ../../eval/results/ai.json
+```
+
+### Harcama tahmini modeli
+Haftalık tahminde kullanılan Elastic Net bilgisayarda eğitilir; sunucuya yalnızca katsayıları konur
+([weekly_model.json](backend/app/forecast/weekly_model.json)). Deneme açık bir veri setiyle yapılır:
+UCI Online Retail II (Chen, 2012, CC BY 4.0, https://doi.org/10.24432/C5CG6D). Zip dosyasını
+`eval/forecast/data/` altına indir (git'e girmez), sonra:
+```bash
+py -3 -m venv eval/forecast/.venv
+eval/forecast/.venv/Scripts/python -m pip install -r eval/forecast/requirements.txt
+eval/forecast/.venv/Scripts/python eval/forecast/forecast_eval.py \
+    --data eval/forecast/data/online_retail_ii.zip --export backend/app/forecast/weekly_model.json
+```
+Linear Regression, Elastic Net ve Random Forest'ı basit ortalamalarla karşılaştırır; sonuçlar
+`eval/results/forecast-{month,week}.json` dosyalarına yazılır.
 
 ### Cihazda ML Kit testi
 ```bash
@@ -70,7 +105,7 @@ flutter run -d chrome                                          # bilgisayarda, C
 flutter run                                                    # Android emülatörü (10.0.2.2:8000)
 flutter run --dart-define=API_BASE_URL=http://<bilgisayar-ip>:8000   # gerçek Android telefon
 ```
-Chrome sürümü arayüz ve akışları denemek içindir. Kamera/OCR (Hafta 5+) yalnızca
+Chrome sürümü arayüz ve akışları denemek içindir. Cihazdaki kamera/OCR yalnızca
 Android emülatöründe veya telefonda test edilir.
 
 **iOS:** iPhone derlemesi macOS + Xcode gerektirir; birincil hedef Android'dir.
@@ -87,7 +122,22 @@ cloudflared tunnel --no-autoupdate --url http://localhost:8080   # https://….t
 Aynı Wi-Fi'da tünelsiz `http://<bilgisayar-ip>:8080` de olur; ama düz HTTP'de tarayıcı güvenli depoyu
 (Web Crypto) vermez, oturum yalnızca bellekte tutulur ve sayfa yenilenince yeniden giriş gerekir.
 Sunucu internete açılacaksa `backend/.env` içinde `JWT_SECRET` ve `PAYMENT_WEBHOOK_SECRET` rastgele olmalı.
-Kamera/OCR web'de kapalıdır.
+Cihazda OCR (ML Kit) web'de yoktur; fiş fotoğrafı web'de ancak aşağıdaki yapay zekâ açıksa okunur.
+
+### 5. Yapay zekâ ile fiş okuma (isteğe bağlı)
+Önce cihazdaki ML Kit + `receipt_parser` çalışır. Kalemler fiş toplamını tutmuyorsa (ya da web'de),
+kullanıcı onaylarsa fotoğraf sunucu üzerinden Gemini'ye okutulur; sonuç yine düzeltilebilir bir taslaktır.
+1. <https://aistudio.google.com/apikey> adresinden anahtar al.
+2. `backend/.env` dosyasında `GEMINI_API_KEY=` satırına yaz ve arka ucu yeniden başlat.
+
+Anahtar yoksa seçenek uygulamada görünmez, diğer her şey aynı çalışır. Model `GEMINI_MODEL` ile değişir;
+başka bir sağlayıcı için [reader.py](backend/app/receipts/reader.py) içindeki `ReceiptReader` arayüzü uygulanır.
+Veri koruma notları: [docs/guvenlik.md](docs/guvenlik.md).
+
+### 6. Davet karekodu
+Grup ekranındaki karekod web sürümünde `<sayfa-adresi>/#/join/KOD` bağlantısını taşır; arkadaşın telefonunun
+kamerasıyla okutması yeterlidir. Sayfa `localhost` üzerinden açıldıysa karekod başka telefonda çalışmaz: tünel
+ya da yerel ağ adresinden aç. Android uygulamasında "Gruba katıl" penceresindeki karekod düğmesi kamerayla okur.
 
 ## Testler
 ```bash
@@ -107,6 +157,13 @@ cd app && flutter test
   İkisi [testdata/split_vectors.json](testdata/split_vectors.json) ile birbirine karşı test edilir.
   Motor davranışı bilerek değiştirilirse vektörler yeniden üretilir:
   `cd backend && .venv/Scripts/python scripts/gen_split_vectors.py`
+- **Harcama tarihi:** özet `spent_on` (Türkiye takvimine göre gün) üzerinden hesaplanır, `created_at` üzerinden değil;
+  geç eklenen düzenli bir gider kendi ayında görünür.
+- **Düzenli harcamalar:** sunucu süreci açılışta ve saatte bir günü gelenleri ekler
+  ([recurring.py](backend/app/services/recurring.py)); `UNIQUE(recurring_id, spent_on)` aynı ayın iki kez eklenmesini engeller.
+- **Harcama tahmini:** her istekte hesaplanır, saklanmaz ([forecast.py](backend/app/api/forecast.py)).
+  Model para birimine bağlı olmayan oranlarla çalışır; düzenli giderler tahmin edilmez, olduğu gibi eklenir.
+  Herkes yalnızca kendi tahminini ve grubun toplamını görür.
 - **Şema değişikliği:** model güncelle → `alembic revision --autogenerate -m "..."` → oluşan dosyayı gözden geçir → `alembic upgrade head`.
 - **Fiş görüntüleri:** ham fotoğraflar `dataset/raw/` altında kalır (git'e girmez); yalnızca kişisel bilgileri karartılmış hâller `dataset/images/` altına konur.
 - **Ödeme:** gerçek para transferi yoktur; tüm ödeme ekranları "SİMÜLASYON" etiketlidir (6493 sayılı Kanun).

@@ -13,11 +13,13 @@
 | 4 — Bakiye + sadeleştirme | ✅ | n ≤ 15 kesin DP, kaba kuvvetle doğrulandı; asıl/sadeleştirilmiş görünüm |
 | 5 — Veri seti + kamera | 🟡 | Kamera/galeri + cihazda ML Kit hazır, emülatörde doğrulandı; ilk debug APK derlendi (M1). **Gerçek fiş veri seti (≥50) kullanıcıda** |
 | 6 — Ayrıştırıcı + değerlendirme | 🟡 | Ayrıştırıcı + eğiklik düzeltmeli satır gruplama; cihazda değerlendirme düzeni (`eval/run_mlkit_eval.sh`). 12 sentetik fişte toplam %100, satır %96,6. **Gerçek fişlerle ölçüm bekliyor** |
-| 7 — Düzeltme ekranı | 🟡 kısmen | Fişten taslak, belirsiz kalem vurgusu, toplam kontrolü + zorunlu onay hazır; kamera ve Tesseract yedeği bekliyor |
+| 7 — Düzeltme ekranı | 🟡 kısmen | Fişten taslak, belirsiz kalem vurgusu, toplam kontrolü + zorunlu onay hazır. Tesseract yedeği yerine **yapay zekâ ile okuma** (danışman önerisi): toplam tutmuyorsa ya da web'de, kullanıcı onayıyla fotoğraf Gemini'ye okutulur; sağlayıcı değiştirilebilir. Sahte modelle uçtan uca denendi; **gerçek modelle ölçüm API anahtarını bekliyor** |
 | 8 — OCR iyileştirme | ⏳ | Gerçek veri setiyle hata analizi |
 | 9 — Ödeme arka ucu | ✅ öne alındı | Simüle banka (HMAC imzalı bildirim), idempotentlik, advisory lock, zaman aşımı; 13 işlevsel + 4 eşzamanlılık testi (20 paralel istek), mutasyonla doğrulandı |
 | 10 — Ödeme arayüzü + bildirim | 🟡 kısmen | Ödeme arayüzü hazır: "Öde" → kısmi/tam tutar → "SİMÜLASYON" etiketli simüle banka onayı → durum takibi (3 sn'de bir ve uygulama ön plana dönünce sorgu), ödeme geçmişi. Yanıt kaybolursa aynı anahtarla yeniden deneme (mutasyonla doğrulandı); 7 widget testi, gerçek arka uçla uçtan uca denendi. **FCM bildirimleri bekliyor** |
 | 11 — Güvenlik + yayın | 🟡 kısmen | İstek sınırları (giriş IP+e-posta, kayıt, katılma, ödeme), güvenlik başlıkları, üretimde varsayılan anahtarla açılmama, /docs kapalı; OWASP API Top 10 + KVKK listesi (`docs/guvenlik.md`); üretim Docker imajı (root olmayan) doğrulandı; sürüm imzası ayarı; sürüm APK'sı (R8 kurallarıyla) derlendi ve emülatörde açıldı. **Barındırma hesabı + gerçek dağıtım ve 2 kişilik pilot bekliyor** |
+| Ek özellikler | 🟡 | Harcama özeti (elle seçilen 8 kategori, son 12 ay, grubun toplamı / kendi payım), düzenli harcamalar (her ay kendiliğinden), karekodla gruba katılma. Tarayıcıda uçtan uca denendi. **Yeni iki migration ve eşzamanlılık testi PostgreSQL'de, karekod okuyucu gerçek Android kamerasında denenmeli** |
+| Harcama tahmini | 🟡 | Danışman önerisi: her kişinin haftalık payı regresyonla tahmin ediliyor (özet ekranında "Bu hafta" kartı, `GET /groups/{id}/forecast`). Açık veri setinde (UCI Online Retail II) Linear Regression, Elastic Net ve Random Forest basit ortalamalarla karşılaştırıldı: haftalıkta göreli hata 1,61 → 1,26, aylıkta 1,55 → 1,48. Uygulamada Elastic Net katsayıları kullanılıyor. **Türkiye'den gerçek harcama geçmişiyle sınanmalı** |
 | 12–13 | — | |
 
 ---
@@ -27,8 +29,8 @@
 | Öncelik | Özellik |
 |---|---|
 | **Must** | Kayıt/giriş, grup oluşturma + davet, elle harcama, eşit/oransal/ürün bazında bölüşme, indirim/servis ücreti dağıtımı, borç-alacak ekranı, borç sadeleştirme, kamerayla fiş → ML Kit OCR → düzeltme ekranı → harcama, kalem toplamı–fiş toplamı kontrolü, simüle ödeme (beklemede/başarılı/başarısız + idempotentlik), APK |
-| **Should** | Sunucu tarafı Tesseract + OpenCV yedeği, FCM bildirimleri (hatırlatma, ödeme isteği, sonuç), asıl/sadeleştirilmiş borç görünümü, OCR değerlendirme modu |
-| **Could** | iOS derlemesi, karekod ile ödeme bilgisi paylaşımı, harcama kategorileri/istatistik, karanlık tema |
+| **Should** | Sunucu tarafı yapay zekâ ile okuma yedeği (Gemini; Tesseract + OpenCV yerine), FCM bildirimleri (hatırlatma, ödeme isteği, sonuç), asıl/sadeleştirilmiş borç görünümü, OCR değerlendirme modu |
+| **Could** | iOS derlemesi, karekod ile ödeme bilgisi paylaşımı, karekodla gruba katılma ✅, harcama kategorileri/özet ✅, düzenli harcamalar ✅, regresyonla haftalık harcama tahmini ✅, karanlık tema ✅ |
 | **Won't** | Gerçek para transferi, mağaza yayını, çoklu para birimi, çevrimdışı senkronizasyon |
 
 ---
@@ -44,7 +46,7 @@
                 │ HTTPS / REST (JSON)           │ push
 ┌───────────────▼────────────── FastAPI ────────┴─────────────┐
 │ auth · groups · expenses · balances · receipts · payments    │
-│ Bölüşme motoru · Borç sadeleştirme · OCR yedeği (Tesseract)  │
+│ Bölüşme motoru · Borç sadeleştirme · Yapay zekâ yedeği       │
 │ PaymentProvider arayüzü ──► SimulatedProvider                │
 │                             (ileride: lisanslı PSP / GEÇİT)  │
 └───────────────┬──────────────────────────────────────────────┘
@@ -54,7 +56,7 @@
 
 **Kritik tasarım kararı — tek ayrıştırıcı:** Fiş ayrıştırıcı (`receipt_parser`) saf Dart paketi olarak yazılır.
 - Uygulama ML Kit'ten gelen satırları bu paketle ayrıştırır.
-- Sunucu yedeği (Tesseract) **ham satırları + kutu koordinatlarını** döndürür; ayrıştırma yine cihazdaki aynı paketle yapılır.
+- Yapay zekâ yedeği (Gemini) kalemleri doğrudan çıkarır; sonuç aynı `ParsedReceipt` yapısına çevrilir ve aynı toplam kontrolünden geçer.
 - Değerlendirme betiği de aynı paketi `dart run` ile kullanır → iki OCR motoru adil karşılaştırılır.
 
 ### Klasör yapısı (monorepo)
@@ -76,7 +78,7 @@ Bitirme/
 | Katman | Seçim |
 |---|---|
 | Mobil | Flutter 3.x, Riverpod, go_router, dio, freezed/json_serializable, `google_mlkit_text_recognition`, `camera`/`image_picker`, `flutter_secure_storage`, `firebase_messaging` |
-| Arka uç | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, PyJWT + argon2, `pytesseract` (tur), OpenCV, `firebase-admin` |
+| Arka uç | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, PyJWT + argon2, Gemini API (`httpx`), Pillow, `firebase-admin` |
 | Test | pytest, **Hypothesis** (özellik tabanlı testler), httpx, `flutter_test`, `integration_test` |
 | Altyapı | Docker Compose (yerel Postgres), GitHub Actions, ücretsiz barındırma (ör. Render/Fly.io + Neon/Supabase Postgres) |
 
@@ -89,10 +91,12 @@ Bitirme/
 | `users` | id, name, email, password_hash, iban (şifreli, opsiyonel), created_at |
 | `groups` | id, name, invite_code, created_by |
 | `group_members` | group_id, user_id, role, joined_at — **PK(group_id, user_id)** |
-| `expenses` | id, group_id, payer_id, title, total_kurus, discount_kurus, service_kurus, split_type (EQUAL/RATIO/ITEMIZED), receipt_id?, created_at |
+| `expenses` | id, group_id, payer_id, title, total_kurus, discount_kurus, service_kurus, split_type (EQUAL/RATIO/ITEMIZED), category, spent_on, receipt_id?, recurring_id?, created_at — **UNIQUE(recurring_id, spent_on)** |
 | `expense_items` | id, expense_id, name, qty, unit_price_kurus, line_total_kurus |
 | `item_assignments` | item_id, user_id, weight — ürünü kim(ler) paylaşıyor |
 | `expense_shares` | expense_id, user_id, share_kurus — **hesaplanmış nihai paylar** |
+| `recurring_expenses` | id, group_id, payer_id, created_by, title, category, amount_kurus, split_type (EQUAL/RATIO), day_of_month, next_on |
+| `recurring_participants` | recurring_id, user_id, weight |
 | `receipts` | id, uploader_id, engine (MLKIT/TESSERACT), raw_lines(JSON), parse_ms, image_deleted_at |
 | `payments` | id, group_id, from_user, to_user, amount_kurus, status (PENDING/SUCCEEDED/FAILED), idempotency_key + request_hash — **UNIQUE(from_user, idempotency_key)**, provider_ref UNIQUE, failure_reason, created_at, updated_at |
 | `payment_events` | id, payment_id, provider_event_id **UNIQUE**, type, payload, received_at |
@@ -156,15 +160,15 @@ Bitirme/
 | **4** | 7–13 Ara | Bakiye hesaplama, borç sadeleştirme (DP + açgözlü), borç-alacak ekranı (asıl / sadeleştirilmiş) | **M1: Çekirdek MVP APK** |
 | **5** | 14–20 Ara | 50+ fiş tamamlanır, kişisel bilgiler karartılır, etiketleme (JSON şeması); kamera ekranı (çerçeve kılavuzu, flaş) + ML Kit entegrasyonu | Etiketli veri seti v1 |
 | **6** | 21–27 Ara | `receipt_parser` paketi + birim testleri; uygulamada **OCR değerlendirme modu** (veri setini cihazda koşup JSON çıktısı) | Ayrıştırıcı v1 + ilk doğruluk ölçümü |
-| **7** | 28 Ara–3 Oca | Düzeltme ekranı (kalem ekle/sil/düzenle, toplam uyarısı, kalemlere kişi atama), taslaktan harcama; sunucu `/receipts/ocr` (OpenCV: perspektif düzeltme + Sauvola, Tesseract `tur`) | Uçtan uca fiş → harcama |
-| **8** | 4–10 Oca | Değerlendirme döngüsü: hata analizi → kural iyileştirme; ML Kit vs Tesseract, **2 cihazda** doğruluk ve süre raporu | **M2: OCR hedefleri (%90 / %75)** |
+| **7** | 28 Ara–3 Oca | Düzeltme ekranı (kalem ekle/sil/düzenle, toplam uyarısı, kalemlere kişi atama), taslaktan harcama; sunucu `/receipts/ai` (Gemini ile okuma) | Uçtan uca fiş → harcama |
+| **8** | 4–10 Oca | Değerlendirme döngüsü: hata analizi → kural iyileştirme; ML Kit + kurallar vs yapay zekâ, **2 cihazda** doğruluk ve süre raporu | **M2: OCR hedefleri (%90 / %75)** |
 | **9** | 11–17 Oca | Ödeme backend: `PaymentProvider`, durum makinesi, idempotency, callback; **eşzamanlılık testleri** (aynı anahtarla paralel istekler, tekrar callback) | Ödeme servisi + testleri |
 | **10** | 18–24 Oca | Ödeme UI (onay → simüle banka → durum takibi → yeniden deneme), FCM (ödeme isteği, hatırlatma, sonuç), çift dokunma / ağ kesintisi / arka plan senaryoları | **M3: Özellikler tamam** |
 | **11** | 25–31 Oca | Güvenlik & KVKK: OWASP kontrol listesi, IDOR testleri, rate limit, fiş görüntüsü silme politikası, IBAN maskeleme; sunucuya deploy, APK imzalama; 2 kişilik pilot test | Yayına hazır sürüm |
 | **12** | 1–7 Şub | **Kullanılabilirlik testi**: ≥8 kullanıcı, görev senaryoları, kronometre ile süre, SUS anketi; kritik düzeltmeler | Test raporu, SUS puanı |
 | **13** | 8–14 Şub | Bitirme raporu, sunum, demo videosu, son ölçümlerin tabloları; **tampon** | Teslim paketi |
 
-> Yılbaşı ve final sınavları 7.–9. haftalara denk geliyor; o haftalardaki iş yükü kasıtlı olarak "iyileştirme" ağırlıklı tutuldu. Gecikme olursa ilk kesilecekler: sunucu Tesseract yedeği → FCM hatırlatmaları → iOS.
+> Yılbaşı ve final sınavları 7.–9. haftalara denk geliyor; o haftalardaki iş yükü kasıtlı olarak "iyileştirme" ağırlıklı tutuldu. Gecikme olursa ilk kesilecekler: FCM hatırlatmaları → iOS.
 
 ---
 
@@ -174,7 +178,7 @@ Bitirme/
 |---|---|---|---|
 | 1a | Fiş **toplamı** doğruluğu ≥ %90 | 50 fişte `toplam == etiket` oranı | `eval/score.py` → tablo (motor × cihaz) |
 | 1b | Ürün **satırları** (ad, adet, fiyat) ≥ %75 | Alan düzeyinde eşleşme; ad için normalleştirilmiş benzerlik ≥ 0.8 (ölçüt raporda tanımlanır) | Aynı betik; kesinlik/duyarlılık/F1 |
-| 1c | Okuma süreleri | ML Kit (cihaz) ve Tesseract (sunucu) ayrı ayrı, ≥2 cihaz | ms cinsinden ortanca / p90 |
+| 1c | Okuma süreleri | ML Kit (cihaz) ve yapay zekâ (sunucu) ayrı ayrı, ≥2 cihaz | ms cinsinden ortanca / p90 |
 | 2 | Paylar toplamı = fiş toplamı (kuruşu kuruşuna) | Hypothesis ile ≥1.000 rastgele senaryo + net bakiyeler toplamı = 0 | pytest raporu |
 | 3 | Hiç mükerrer ödeme yok | Çift dokunma, ağ kesintisi + tekrar, arka plan + tekrar, **aynı anda 2–50 paralel istek**, tekrar gelen callback | pytest + `asyncio.gather`; integration_test |
 | 4a | Fiş çekme → borç kapama < 3 dk (ort.) | Görev tabanlı test, ≥8 kullanıcı, kendi telefonlarında | Süre tablosu |

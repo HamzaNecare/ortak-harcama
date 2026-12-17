@@ -20,6 +20,9 @@ postgresql+psycopg://KULLANICI:SIFRE@SUNUCU/VERITABANI?sslmode=require
 | `DATABASE_URL` | 1. adımdaki adres |
 | `JWT_SECRET` | rastgele, ≥32 karakter |
 | `PAYMENT_WEBHOOK_SECRET` | rastgele, ≥32 karakter |
+| `GEMINI_API_KEY` | isteğe bağlı; boşsa yapay zekâ ile fiş okuma kapalı (gerçek kullanıcılarla ücretli katman: `docs/guvenlik.md`) |
+| `GEMINI_MODEL` | isteğe bağlı; varsayılan `gemini-3.8-flash` |
+| `RECURRING_CHECK_SECONDS` | isteğe bağlı; günü gelen düzenli harcamaların denetlenme aralığı, varsayılan `3600`, `0` kapatır |
 | `PORT` | hizmet veriyorsa otomatik |
 
 Rastgele anahtar üretmek için:
@@ -27,6 +30,9 @@ Rastgele anahtar üretmek için:
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 Varsayılan anahtarlarla ya da kısa anahtarla sunucu **bilerek açılmaz** (`docs/guvenlik.md`, API8).
+
+Düzenli harcamaları sunucu süreci kendisi ekler, ayrı bir zamanlayıcı gerekmez. Ücretsiz barındırmada
+sunucu uykuya geçerse kaçan aylar bir sonraki açılışta kendi tarihleriyle eklenir.
 
 Yerelde üretim imajını denemek:
 ```
@@ -40,5 +46,7 @@ powershell -ExecutionPolicy Bypass -File scripts\make-release-key.ps1   # bir ke
 cd app
 flutter build apk --release --dart-define=API_BASE_URL=https://<api-adresi>
 ```
+Web sürümü de yayınlandıysa `--dart-define=WEB_APP_URL=https://<web-adresi>` ekle: davet karekodu o zaman
+bir bağlantı olur ve telefonun kendi kamerasıyla da açılır. Verilmezse yalnızca uygulama içinden okunur.
 Çıktı: `app/build/app/outputs/flutter-apk/app-release.apk`. Katılımcılara bu dosya gönderilir
 (Android "bilinmeyen kaynaklardan yükleme" izni ister).
