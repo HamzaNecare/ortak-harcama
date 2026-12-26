@@ -18,7 +18,7 @@ import 'receipt_ocr.dart';
 /// (ya da cihazda OCR yoksa — web) ve sunucuda açıksa, kullanıcının onayıyla yapay zekâ.
 Future<void> startReceiptImport(BuildContext context, WidgetRef ref, String groupId) async {
   final ocr = ref.read(receiptOcrProvider);
-  ref.invalidate(aiReceiptEnabledProvider); // sunucu ayarı değişmiş olabilir
+  ref.invalidate(aiReceiptProvider); // sunucu ayarı değişmiş olabilir
   final source = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
@@ -53,8 +53,8 @@ class _SourceSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final aiEnabled = ref.watch(aiReceiptEnabledProvider).value ?? false;
-    final aiOnly = !hasOcr && aiEnabled;
+    final ai = ref.watch(aiReceiptProvider).value ?? AiProvider.none;
+    final aiOnly = !hasOcr && ai != AiProvider.none;
     final canScan = hasOcr || aiOnly;
     return SafeArea(
       // Küçük telefonda ya da büyük yazı boyutunda pencereye sığmayabilir
@@ -131,14 +131,15 @@ Future<ParsedReceipt?> _scan(
   final path = await ref.read(pickReceiptImageProvider)(source);
   if (path == null || !context.mounted) return null;
   // Genellikle pencere açıkken öğrenilmiştir; sunucu yavaşsa cihazdaki okuma bekletilmez
-  final aiEnabled = await ref
-      .read(aiReceiptEnabledProvider.future)
-      .timeout(const Duration(seconds: 3), onTimeout: () => false);
+  final ai = await ref
+      .read(aiReceiptProvider.future)
+      .timeout(const Duration(seconds: 3), onTimeout: () => AiProvider.none);
   if (!context.mounted) return null;
 
   ParsedReceipt? local;
+  TextRegion? region;
   Uint8List? image;
-  if (aiEnabled) {
+  if (ai != AiProvider.none) {
     // ML Kit okuduktan sonra dosyayı siler (KVKK); yapay zekâya gerekirse diye yalnızca
     // bellekte tutulur. Okunamazsa yapay zekâ seçeneği sunulmaz, cihazdaki okuma sürer.
     try {
@@ -159,6 +160,7 @@ Future<ParsedReceipt?> _scan(
     if (!context.mounted) return null;
     if (result != null) {
       local = const ReceiptParser().parseOcr(result.lines);
+      region = textRegion(result.lines);
       debugPrint(
         'OCR: ${result.lines.length} satır, ${result.elapsedMs} ms, '
         '${local.items.length} kalem, toplam ${local.totalKurus}',
@@ -178,7 +180,7 @@ Future<ParsedReceipt?> _scan(
   if (image != null) {
     final choice = await showDialog<_AiChoice>(
       context: context,
-      builder: (_) => _AiConsentDialog(afterOcr: ocr != null, hasDraft: draft != null),
+      builder: (_) => _AiConsentDialog(provider: ai, afterOcr: ocr != null, hasDraft: draft != null),
     );
     if (!context.mounted) return null;
     switch (choice) {
@@ -192,7 +194,7 @@ Future<ParsedReceipt?> _scan(
           return await _withProgress(
             context,
             'Yapay zekâ fişi okuyor…',
-            () => ref.read(aiReceiptRepositoryProvider).read(photo),
+            () => ref.read(aiReceiptRepositoryProvider).read(photo, region: region),
           );
         } on ApiException catch (e) {
           if (!context.mounted) return null;
@@ -227,7 +229,13 @@ enum _AiChoice { send, keepDraft }
 
 /// Fotoğraf cihazdan çıkmadan ÖNCE, her fotoğraf için ayrı sorulur (docs/guvenlik.md, KVKK).
 class _AiConsentDialog extends StatelessWidget {
-  const _AiConsentDialog({required this.afterOcr, required this.hasDraft});
+  const _AiConsentDialog({
+    required this.provider,
+    required this.afterOcr,
+    required this.hasDraft,
+  });
+
+  final AiProvider provider;
 
   /// Cihazdaki okuma denendi ve yetmedi.
   final bool afterOcr;
@@ -252,10 +260,14 @@ class _AiConsentDialog extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
-          const Text(
-            'Fotoğraf, okunması için Google’ın Gemini hizmetine gönderilir. Google bu fotoğrafı '
-            'ürünlerini geliştirmek için kullanabilir ve çalışanları inceleyebilir. '
-            'Bizim sunucumuzda saklanmaz.',
+          Text(
+            provider == AiProvider.server
+                ? 'Fotoğraf, okunması için uygulamanın kendi sunucusuna gönderilir ve oradaki '
+                      'yapay zekâ modeliyle okunur. Başka bir şirkete gitmez ve saklanmaz. '
+                      'Okuma yarım dakikayı bulabilir.'
+                : 'Fotoğraf, okunması için Google’ın Gemini hizmetine gönderilir. Google bu '
+                      'fotoğrafı ürünlerini geliştirmek için kullanabilir ve çalışanları '
+                      'inceleyebilir. Bizim sunucumuzda saklanmaz.',
           ),
           const SizedBox(height: 12),
           const Text(

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ortak_harcama/core/api_client.dart';
 import 'package:ortak_harcama/features/expenses/expense_models.dart';
+import 'package:ortak_harcama/features/receipts/receipt_ai.dart' show AiProvider;
 import 'package:receipt_parser/receipt_parser.dart' show ParsedReceipt, ReceiptItem, ReceiptSource;
 
 import 'fakes.dart';
@@ -284,6 +285,20 @@ void aiTests() {
     expect(find.text('PEYNİR'), findsOneWidget);
     expect(find.textContaining('Kalemleri yapay zekâ okudu'), findsOneWidget);
     expect(find.text('Okuma belirsiz — kontrol et'), findsOneWidget);
+  });
+
+  testWidgets('sunucudaki modelde Google denmez, yazının yönü fotoğrafla gider', (tester) async {
+    final ai = FakeAiReceipts(by: AiProvider.server, result: _aiDraft);
+    await _openScanner(tester, FakeReceiptOcr(_partial, angle: 4), ai: ai);
+    await _tap(tester, 'Kamerayla tara');
+    expect(find.textContaining('kendi sunucusuna'), findsOneWidget);
+    expect(find.textContaining('Google'), findsNothing);
+    expect(find.textContaining('kart numarası'), findsOneWidget);
+    expect(ai.sent, isEmpty);
+    await _tap(tester, 'Gönder ve oku');
+    expect(find.text('AI MARKET'), findsOneWidget);
+    expect(ai.regions.single!.angle, 4);
+    expect(ai.regions.single!.right, 300);
   });
 
   testWidgets('kullanıcı göndermeden cihazın taslağıyla devam edebilir', (tester) async {

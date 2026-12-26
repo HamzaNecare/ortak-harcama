@@ -1,11 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.api.deps import CurrentUser
 from app.core.db import DbSession
 from app.core.ratelimit import limiter
-from app.receipts.image import MAX_UPLOAD_BYTES, InvalidImage, clean_receipt_image
+from app.receipts.image import (
+    MAX_UPLOAD_BYTES,
+    InvalidImage,
+    TextRegion,
+    clean_receipt_image,
+)
 from app.receipts.reader import (
     ReaderUnavailable,
     ReceiptReader,
@@ -35,10 +40,28 @@ async def _image_body(request: Request, user: CurrentUser) -> bytes:
     return bytes(data)
 
 
+_Pixel = Annotated[float | None, Query(ge=0, le=20_000)]
+
+
+def _text_region(
+    left: _Pixel = None,
+    top: _Pixel = None,
+    right: _Pixel = None,
+    bottom: _Pixel = None,
+    angle: Annotated[float, Query(ge=-360, le=360)] = 0,
+) -> TextRegion | None:
+    """Telefondaki OCR'ın bulduğu yazı alanı ve yönü. Bilinmiyorsa (web) gönderilmez."""
+    if left is None or top is None or right is None or bottom is None:
+        return None
+    return TextRegion(left, top, right, bottom, angle)
+
+
 @router.get("/ai")
 def ai_status(user: CurrentUser, reader: Reader) -> AiReceiptStatus:
     """Yapay zekâ ile okuma açık mı? Uygulama seçeneği buna göre gösterir."""
-    return AiReceiptStatus(enabled=reader is not None)
+    if reader is None or not reader.available():
+        return AiReceiptStatus(enabled=False)
+    return AiReceiptStatus(enabled=True, provider=reader.provider)
 
 
 @router.post(
@@ -58,6 +81,7 @@ def read_with_ai(
     db: DbSession,
     reader: Reader,
     image: Annotated[bytes, Depends(_image_body)],
+    region: Annotated[TextRegion | None, Depends(_text_region)],
 ) -> ReceiptDraft:
     """Fiş fotoğrafını yapay zekâya okutur ve taslak döndürür.
 
@@ -69,7 +93,7 @@ def read_with_ai(
             status.HTTP_503_SERVICE_UNAVAILABLE, "Yapay zekâ ile okuma bu sunucuda kapalı."
         )
     try:
-        jpeg = clean_receipt_image(image)
+        jpeg = clean_receipt_image(image, region)
     except InvalidImage as e:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,

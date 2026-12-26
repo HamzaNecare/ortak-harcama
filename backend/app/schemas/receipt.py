@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from app.schemas.expense import Kurus
@@ -5,6 +7,8 @@ from app.schemas.expense import Kurus
 
 class AiReceiptStatus(BaseModel):
     enabled: bool
+    # Fotoğrafı kim okur: Google (Gemini) ya da kendi sunucumuzdaki model. Kapalıysa null.
+    provider: Literal["google", "server"] | None = None
 
 
 class ReceiptItemDraft(BaseModel):

@@ -29,7 +29,11 @@ class Settings(BaseSettings):
     payment_webhook_secret: str = _DEV_WEBHOOK_SECRET
     # Bu süre içinde banka onayı gelmeyen ödeme "başarısız (zaman aşımı)" olur
     payment_pending_minutes: int = 15
-    # Yapay zekâ ile fiş okuma (app/receipts/reader.py). Anahtar boşsa özellik kapalıdır.
+    # Yapay zekâ ile fiş okuma (app/receipts/). Yerel model tanımlıysa o kullanılır, değilse
+    # Gemini; ikisi de boşsa özellik kapalıdır. OLLAMA_URL kendi bilgisayarımız olmalı:
+    # uygulama kullanıcıya fotoğrafın üçüncü tarafa gitmediğini söyler.
+    ollama_model: str = ""
+    ollama_url: str = "http://127.0.0.1:11434"
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-3.8-flash"
     # Günü gelen düzenli harcamalar bu aralıkla eklenir (app/services/recurring.py); 0: kapalı

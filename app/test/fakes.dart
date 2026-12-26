@@ -367,10 +367,11 @@ class FakePaymentsRepository implements PaymentsRepository {
 
 /// Fiş metnini, her satırı ayrı bir OCR satırı olacak şekilde "okur".
 class FakeReceiptOcr implements ReceiptOcr {
-  FakeReceiptOcr(this.text, {this.fail = false});
+  FakeReceiptOcr(this.text, {this.fail = false, this.angle});
 
   final String text;
   final bool fail;
+  final double? angle;
   final recognized = <String>[];
 
   @override
@@ -382,7 +383,14 @@ class FakeReceiptOcr implements ReceiptOcr {
       elapsedMs: 120,
       lines: [
         for (final (i, row) in rows.indexed)
-          OcrLine(text: row, left: 0, top: i * 30.0, right: 300, bottom: i * 30.0 + 20),
+          OcrLine(
+            text: row,
+            left: 0,
+            top: i * 30.0,
+            right: 300,
+            bottom: i * 30.0 + 20,
+            angle: angle,
+          ),
       ],
     );
   }
@@ -393,21 +401,28 @@ class FakeReceiptOcr implements ReceiptOcr {
 
 /// Sunucudaki yapay zekâ okuyucusu; varsayılan olarak kapalı (anahtar tanımlı değil).
 class FakeAiReceipts implements AiReceiptRepository {
-  FakeAiReceipts({this.enabled = true, this.result, this.error, this.statusFails = false});
+  FakeAiReceipts({
+    this.by = AiProvider.google,
+    this.result,
+    this.error,
+    this.statusFails = false,
+  });
 
-  final bool enabled;
+  final AiProvider by;
   final ParsedReceipt? result;
   final ApiException? error;
   final bool statusFails;
   final sent = <Uint8List>[];
+  final regions = <TextRegion?>[];
 
   @override
-  Future<bool> isEnabled() async =>
-      statusFails ? throw ApiException('Sunucuya ulaşılamıyor.') : enabled;
+  Future<AiProvider> provider() async =>
+      statusFails ? throw ApiException('Sunucuya ulaşılamıyor.') : by;
 
   @override
-  Future<ParsedReceipt> read(Uint8List image) async {
+  Future<ParsedReceipt> read(Uint8List image, {TextRegion? region}) async {
     sent.add(image);
+    regions.add(region);
     if (error != null) throw error!;
     return result!;
   }
@@ -450,7 +465,7 @@ Widget testApp({
       // Testlerde gerçek ML Kit yok; varsayılan olarak OCR kapalı (web gibi)
       receiptOcrProvider.overrideWithValue(ocr),
       pickReceiptImageProvider.overrideWithValue((_) async => pickedImage),
-      aiReceiptRepositoryProvider.overrideWithValue(ai ?? FakeAiReceipts(enabled: false)),
+      aiReceiptRepositoryProvider.overrideWithValue(ai ?? FakeAiReceipts(by: AiProvider.none)),
       readReceiptImageProvider.overrideWithValue((_) async => fakePhoto),
       backendHealthProvider.overrideWith(
         (ref) async => const BackendHealth(apiOk: true, databaseOk: true),

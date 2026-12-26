@@ -8,3 +8,4 @@ export 'src/amount.dart';
 export 'src/models.dart';
 export 'src/evaluation.dart';
 export 'src/parser.dart' show ReceiptParser, estimateSkew, foldKeyword, groupIntoRows, uprightLines;
+export 'src/region.dart';

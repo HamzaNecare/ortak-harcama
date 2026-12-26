@@ -185,6 +185,7 @@ def test_reader_disabled_without_key(monkeypatch):
         return get_receipt_reader.__wrapped__()
 
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
     assert reader_for() is None
     assert reader_for(gemini_api_key="   ") is None
     r = reader_for(gemini_api_key=KEY, gemini_model="gemini-x")
@@ -263,7 +264,8 @@ def test_endpoint_returns_draft_without_storing(api, use_reader, db):
     fake = FakeGemini(gemini_reply(GOOD))
     use_reader(fake.reader)
     user = api.register()
-    assert api.client.get("/receipts/ai", headers=api.auth(user)).json() == {"enabled": True}
+    status = api.client.get("/receipts/ai", headers=api.auth(user)).json()
+    assert status == {"enabled": True, "provider": "google"}
 
     before = db.scalar(select(func.count()).select_from(Receipt))
     r = _post(api, user)
@@ -291,7 +293,8 @@ def test_login_required(api, use_reader):
 def test_disabled_without_key(api, use_reader):
     use_reader(None)
     user = api.register()
-    assert api.client.get("/receipts/ai", headers=api.auth(user)).json() == {"enabled": False}
+    status = api.client.get("/receipts/ai", headers=api.auth(user)).json()
+    assert status == {"enabled": False, "provider": None}
     assert _post(api, user).status_code == 503
 
 

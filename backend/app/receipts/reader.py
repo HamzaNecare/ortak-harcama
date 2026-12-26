@@ -1,4 +1,4 @@
-"""Yapay zekâ ile fiş okuma arayüzü ve Gemini uygulaması.
+"""Yapay zekâ ile fiş okuma arayüzü ve Gemini uygulaması (yerel model: local_reader.py).
 
 `ReceiptReader` arayüzü sayesinde model (Gemini → başka bir servis ya da yerel model)
 uç noktaya ve uygulamaya dokunmadan değiştirilebilir. Modelin çıktısına güvenilmez:
@@ -11,6 +11,7 @@ import logging
 import time
 from abc import ABC, abstractmethod
 from functools import lru_cache
+from typing import Literal
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
@@ -40,6 +41,12 @@ class QuotaExceeded(ReaderUnavailable):
 
 class ReceiptReader(ABC):
     model: str
+    # Fotoğraf nereye gider? Uygulamadaki onay penceresi buna göre yazar (KVKK).
+    provider: Literal["google", "server"]
+
+    def available(self) -> bool:
+        """Okuyucu şu an kullanılabilir mi? Uygulama seçeneği buna göre gösterir."""
+        return True
 
     @abstractmethod
     def read(self, jpeg: bytes) -> ReceiptDraft:
@@ -106,7 +113,7 @@ class _ModelItem(BaseModel):
     uncertain: bool = False
 
 
-class _ModelReceipt(BaseModel):
+class ModelReceipt(BaseModel):
     """Modelin ürettiği JSON — şema istense de burada yeniden doğrulanır."""
 
     is_receipt: bool
@@ -133,13 +140,40 @@ def _clean_item(i: _ModelItem) -> ReceiptItemDraft | None:
     )
 
 
-_BUSY = "Yapay zekâ şu an yanıt vermiyor. Biraz sonra tekrar dene."
-_UNREADABLE = "Yapay zekâ fişi okuyamadı. Daha net bir fotoğrafla tekrar dene."
+BUSY = "Yapay zekâ şu an yanıt vermiyor. Biraz sonra tekrar dene."
+UNREADABLE = "Yapay zekâ fişi okuyamadı. Daha net bir fotoğrafla tekrar dene."
 
 
-class GeminiReader(ReceiptReader):
+class ModelReceiptReader(ReceiptReader):
+    """Bir modelin çıktısını doğrulayıp taslağa çeviren ortak adım."""
+
+    @abstractmethod
+    def _extract(self, jpeg: bytes) -> ModelReceipt: ...
+
+    def read(self, jpeg: bytes) -> ReceiptDraft:
+        started = time.monotonic()
+        raw = self._extract(jpeg)
+        elapsed_ms = round((time.monotonic() - started) * 1000)
+
+        items = [d for d in map(_clean_item, raw.items) if d is not None]
+        if not raw.is_receipt or not items:
+            raise NotAReceipt("Fotoğrafta okunabilir bir fiş bulunamadı.")
+        merchant = " ".join((raw.merchant or "").split())[:200]
+        return ReceiptDraft(
+            merchant=merchant or None,
+            items=items,
+            total_kurus=raw.total_kurus or None,  # 0 = okunamadı
+            discount_kurus=raw.discount_kurus,
+            service_kurus=raw.service_kurus,
+            model=self.model,
+            elapsed_ms=elapsed_ms,
+        )
+
+
+class GeminiReader(ModelReceiptReader):
     """Google Gemini `generateContent` (durumsuz uç; istek Google'da konuşma olarak saklanmaz)."""
 
+    provider = "google"
     _BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
     def __init__(
@@ -157,24 +191,8 @@ class GeminiReader(ReceiptReader):
         self._transport = transport
         self._retry_wait_s = retry_wait_s
 
-    def read(self, jpeg: bytes) -> ReceiptDraft:
-        started = time.monotonic()
-        raw = self._parse(self._call(jpeg))
-        elapsed_ms = round((time.monotonic() - started) * 1000)
-
-        items = [d for d in map(_clean_item, raw.items) if d is not None]
-        if not raw.is_receipt or not items:
-            raise NotAReceipt("Fotoğrafta okunabilir bir fiş bulunamadı.")
-        merchant = " ".join((raw.merchant or "").split())[:200]
-        return ReceiptDraft(
-            merchant=merchant or None,
-            items=items,
-            total_kurus=raw.total_kurus or None,  # 0 = okunamadı
-            discount_kurus=raw.discount_kurus,
-            service_kurus=raw.service_kurus,
-            model=self.model,
-            elapsed_ms=elapsed_ms,
-        )
+    def _extract(self, jpeg: bytes) -> ModelReceipt:
+        return self._parse(self._call(jpeg))
 
     def _call(self, jpeg: bytes) -> dict:
         body = {
@@ -212,7 +230,7 @@ class GeminiReader(ReceiptReader):
                     )
             except httpx.HTTPError as e:
                 log.warning("Gemini'ye ulaşılamadı: %s", type(e).__name__)
-                raise ReaderUnavailable(_BUSY) from e
+                raise ReaderUnavailable(BUSY) from e
             if res.status_code < 500 or attempt == 2:
                 break
             time.sleep(self._retry_wait_s)  # geçici yoğunluk (503): bir kez daha dene
@@ -221,18 +239,18 @@ class GeminiReader(ReceiptReader):
             try:
                 return res.json()
             except ValueError as e:
-                raise ReaderUnavailable(_BUSY) from e
+                raise ReaderUnavailable(BUSY) from e
         log.warning("Gemini hatası %s: %s", res.status_code, _error_message(res))
         if res.status_code == 429:
             raise QuotaExceeded(
                 "Yapay zekânın kullanım sınırı doldu. Biraz sonra ya da yarın tekrar dene."
             )
         if res.status_code >= 500:
-            raise ReaderUnavailable(_BUSY)
+            raise ReaderUnavailable(BUSY)
         # 400/401/403/404: anahtar, model adı ya da istek hatalı — kullanıcı düzeltemez
         raise ReaderUnavailable("Yapay zekâ ile okuma şu an kullanılamıyor (sunucu ayarı hatalı).")
 
-    def _parse(self, data: dict) -> _ModelReceipt:
+    def _parse(self, data: dict) -> ModelReceipt:
         candidate = (data.get("candidates") or [{}])[0]
         parts = (candidate.get("content") or {}).get("parts") or []
         text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
@@ -241,13 +259,13 @@ class GeminiReader(ReceiptReader):
             # Yarım kalan (MAX_TOKENS) ya da engellenen yanıt: eksik kalemle taslak açılmaz
             blocked = (data.get("promptFeedback") or {}).get("blockReason")
             log.warning("Gemini yanıtı kullanılamadı: finish=%s block=%s", reason, blocked)
-            raise NotAReceipt(_UNREADABLE)
+            raise NotAReceipt(UNREADABLE)
         try:
-            return _ModelReceipt.model_validate_json(text)
+            return ModelReceipt.model_validate_json(text)
         except ValidationError as e:
             # Fiş içeriği günlüğe yazılmaz, yalnızca hata sayısı
             log.warning("Gemini çıktısı şemaya uymuyor (%d hata)", e.error_count())
-            raise NotAReceipt(_UNREADABLE) from e
+            raise NotAReceipt(UNREADABLE) from e
 
 
 def _error_message(res: httpx.Response) -> str:
@@ -259,7 +277,11 @@ def _error_message(res: httpx.Response) -> str:
 
 @lru_cache
 def get_receipt_reader() -> ReceiptReader | None:
-    """Anahtar tanımlı değilse `None`: özellik kapalı, uygulama seçeneği göstermez."""
+    """Yerel model tanımlıysa o, değilse Gemini. İkisi de yoksa `None`: özellik kapalı."""
     s = get_settings()
+    if s.ollama_model.strip():
+        from app.receipts.local_reader import OllamaReader  # döngüsel içe aktarma
+
+        return OllamaReader(s.ollama_model.strip(), s.ollama_url)
     key = s.gemini_api_key.get_secret_value().strip()
     return GeminiReader(key, s.gemini_model) if key else None
