@@ -139,7 +139,7 @@ class _Body extends StatelessWidget {
               children: [
                 for (final i in e.items)
                   ListTile(
-                    title: Text(i.qty == 1 ? i.name : '${i.name} × ${_qty(i.qty)}'),
+                    title: Text(i.qty == 1 ? i.name : '${i.name} × ${formatQty(i.qty)}'),
                     subtitle: Text(i.assignees.map(_who).join(', ')),
                     trailing: Text(formatTl(i.lineTotalKurus), style: theme.textTheme.bodyLarge),
                   ),
@@ -160,7 +160,4 @@ class _Body extends StatelessWidget {
       ],
     );
   }
-
-  static String _qty(double q) =>
-      q == q.roundToDouble() ? q.toInt().toString() : q.toString().replaceAll('.', ',');
 }

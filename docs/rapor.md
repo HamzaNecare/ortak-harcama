@@ -763,7 +763,7 @@ Göreli hataların 1'in üzerinde olması, hatanın kişinin kendi ortalamasınd
 | Sunucu: harcama özeti ve düzenli harcamalar | 43 | Tamamı geçti (geçici SQLite veri tabanı) |
 | Sunucu: harcama tahmini | 9 | Tamamı geçti (geçici SQLite veri tabanı) |
 | Fiş ayrıştırıcı | 63 | Tamamı geçti |
-| Mobil uygulama | 74 | Tamamı geçti |
+| Mobil uygulama | 75 | Tamamı geçti |
 
 [DOLDURULACAK: son sürümde bütün sunucu testlerinin PostgreSQL üzerindeki sonucu; düzenli harcamaların 20 eşzamanlı süreçle denendiği test yalnızca PostgreSQL'de anlamlıdır ve henüz çalıştırılmamıştır]
 

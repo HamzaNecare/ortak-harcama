@@ -72,11 +72,31 @@ def test_itemized_split_with_discount_and_service(trio):
     assert d["total_kurus"] == 51500 - 5150 + 3000
     assert _shares(d) == {"Ayşe": 19000 - 1900 + 1107, "Can": 32500 - 3250 + 1893}
     assert sum(_shares(d).values()) == d["total_kurus"]
+    # Kalemler fişteki sırayla döner
+    assert [i["name"] for i in d["items"]] == ["Lahmacun", "Ayran", "Kebap", "Salata"]
     lahmacun = next(i for i in d["items"] if i["name"] == "Lahmacun")
     assert lahmacun["qty"] == 2 and lahmacun["unit_price_kurus"] == 6000
     assert [a["name"] for a in lahmacun["assignees"]] == ["Ayşe"]
     # Ece hiçbir kalemi paylaşmadı → payı yok
     assert "Ece" not in _shares(d)
+
+
+def test_item_unit_price_follows_quantity(trio):
+    ids = trio["id"]
+    base = {"line_total_kurus": 963, "assignees": [{"user_id": ids["ayse"]}]}
+    body = {"title": "Pazar", "payer_id": ids["ayse"], "split_type": "ITEMIZED"}
+    r = _post(trio, "ayse", {**body, "items": [
+        {"name": "Kabak", "qty": 0.644, **base},
+        {"name": "Biber", "qty": 3, **base},
+        {"name": "Ada çayı", **base},
+    ]})
+    assert r.status_code == 201, r.text
+    assert [(i["name"], i["qty"], i["unit_price_kurus"]) for i in r.json()["items"]] == [
+        ("Kabak", 0.644, 1495), ("Biber", 3, 321), ("Ada çayı", 1, 963),
+    ]
+    # Üç basamağa yuvarlanınca sıfır olacak adet kabul edilmez
+    r = _post(trio, "ayse", {**body, "items": [{"name": "Toz", "qty": 0.0001, **base}]})
+    assert r.status_code == 422
 
 
 def test_list_shows_my_share(trio):

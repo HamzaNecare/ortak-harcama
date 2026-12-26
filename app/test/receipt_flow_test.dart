@@ -86,6 +86,28 @@ void main() {
     },
   );
 
+  testWidgets('fişteki adet görünür ve harcamayla gönderilir', (tester) async {
+    final repo = FakeExpensesRepository();
+    await _pasteReceipt(
+      tester,
+      repo,
+      'BAKKAL\n2 X 3,00\nKEK   6,00\nSU   4,00\nTOPLAM   10,00',
+    );
+    expect(find.text('Kalem 1 (× 2)'), findsOneWidget);
+    expect(find.text('Kalem 2'), findsOneWidget);
+
+    await tester.tap(find.text('Atanmamış kalemleri herkese böl'));
+    await tester.pump();
+    await tester.tap(find.text('Kaydet · 10,00 ₺'));
+    await tester.pumpAndSettle();
+    final sent = repo.created.single;
+    expect(sent.items.map((i) => (i.name, i.qty, i.lineTotalKurus)), [
+      ('KEK', 2.0, 600),
+      ('SU', 1.0, 400),
+    ]);
+    expect((sent.toJson()['items'] as List).map((i) => i['qty']), [2.0, 1.0]);
+  });
+
   testWidgets('eksik kalem eklenince fiş toplamıyla uyumlu olur', (
     tester,
   ) async {

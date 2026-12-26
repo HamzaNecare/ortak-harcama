@@ -26,7 +26,7 @@ def no_duplicates(shares: list[ShareIn], where: str) -> None:
 
 class ItemIn(BaseModel):
     name: Title
-    qty: float = Field(default=1, gt=0, le=100_000)
+    qty: float = Field(default=1, ge=0.001, le=100_000)
     unit_price_kurus: Kurus | None = None
     line_total_kurus: Kurus
     assignees: list[ShareIn] = Field(min_length=1)

@@ -77,6 +77,8 @@ class ExpenseItem(UUIDPk, Base):
     qty: Mapped[float] = mapped_column(Numeric(10, 3), default=1, server_default="1")
     unit_price_kurus: Mapped[int] = mapped_column(BigInteger)
     line_total_kurus: Mapped[int] = mapped_column(BigInteger)
+    # Fişteki sıra; eski kayıtlarda hepsi 0
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class ItemAssignment(Base):

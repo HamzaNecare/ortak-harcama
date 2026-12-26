@@ -92,7 +92,7 @@ Bitirme/
 | `groups` | id, name, invite_code, created_by |
 | `group_members` | group_id, user_id, role, joined_at — **PK(group_id, user_id)** |
 | `expenses` | id, group_id, payer_id, title, total_kurus, discount_kurus, service_kurus, split_type (EQUAL/RATIO/ITEMIZED), category, spent_on, receipt_id?, recurring_id?, created_at — **UNIQUE(recurring_id, spent_on)** |
-| `expense_items` | id, expense_id, name, qty, unit_price_kurus, line_total_kurus |
+| `expense_items` | id, expense_id, name, qty, unit_price_kurus, line_total_kurus, position (fişteki sıra) |
 | `item_assignments` | item_id, user_id, weight — ürünü kim(ler) paylaşıyor |
 | `expense_shares` | expense_id, user_id, share_kurus — **hesaplanmış nihai paylar** |
 | `recurring_expenses` | id, group_id, payer_id, created_by, title, category, amount_kurus, split_type (EQUAL/RATIO), day_of_month, next_on |

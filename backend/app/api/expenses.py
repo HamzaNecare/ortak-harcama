@@ -70,7 +70,9 @@ def _detail(db: Session, expense: Expense) -> ExpenseDetail:
         select(ExpenseShare).where(ExpenseShare.expense_id == expense.id)
     ).all()
     items = db.scalars(
-        select(ExpenseItem).where(ExpenseItem.expense_id == expense.id).order_by(ExpenseItem.name)
+        select(ExpenseItem)
+        .where(ExpenseItem.expense_id == expense.id)
+        .order_by(ExpenseItem.position, ExpenseItem.name)
     ).all()
     assignments: dict[uuid.UUID, list[ItemAssignment]] = {}
     if items:
@@ -156,17 +158,19 @@ def create_expense(
     db.add(expense)
     db.flush()
 
-    for item_in in body.items:
+    for position, item_in in enumerate(body.items):
+        qty = round(item_in.qty, 3)
         item = ExpenseItem(
             expense_id=expense.id,
             name=item_in.name,
-            qty=round(item_in.qty, 3),
+            qty=qty,
             unit_price_kurus=(
                 item_in.unit_price_kurus
                 if item_in.unit_price_kurus is not None
-                else item_in.line_total_kurus
+                else round(item_in.line_total_kurus / qty)
             ),
             line_total_kurus=item_in.line_total_kurus,
+            position=position,
         )
         db.add(item)
         db.flush()

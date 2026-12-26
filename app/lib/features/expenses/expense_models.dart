@@ -70,6 +70,10 @@ class ShareLine {
   final int amountKurus;
 }
 
+/// Fişteki adet ya da ağırlık: `2`, `0,644`.
+String formatQty(double q) =>
+    q == q.roundToDouble() ? q.toInt().toString() : q.toString().replaceAll('.', ',');
+
 class ExpenseItemLine {
   const ExpenseItemLine({
     required this.name,
@@ -184,7 +188,7 @@ class NewExpense {
 
   /// kullanıcı → ağırlık (Eşit'te hepsi 1)
   final Map<String, int> participants;
-  final List<({String name, int lineTotalKurus, Set<String> people})> items;
+  final List<({String name, double qty, int lineTotalKurus, Set<String> people})> items;
   final int discountKurus;
   final int serviceKurus;
 
@@ -203,6 +207,7 @@ class NewExpense {
             for (final i in items)
               {
                 'name': i.name,
+                'qty': i.qty,
                 'line_total_kurus': i.lineTotalKurus,
                 'assignees': [
                   for (final p in i.people) {'user_id': p},

@@ -43,13 +43,16 @@ class AddExpenseScreen extends ConsumerWidget {
 }
 
 class _ItemDraft {
-  _ItemDraft({String name = '', String amount = '', this.flagged = false})
+  _ItemDraft({String name = '', String amount = '', this.qty = 1, this.flagged = false})
       : name = TextEditingController(text: name),
         amount = TextEditingController(text: amount);
 
   final TextEditingController name;
   final TextEditingController amount;
   final people = <String>{};
+
+  /// Fişte okunan adet ya da ağırlık. Hesaba girmez; tutar satırın toplamıdır.
+  final double qty;
 
   /// OCR bu kalemden emin değil (düşük güven) → kart vurgulanır.
   bool flagged;
@@ -123,6 +126,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
       _items.add(_ItemDraft(
         name: i.name,
         amount: formatKurus(i.lineTotalKurus),
+        qty: i.qty,
         flagged: i.confidence < 0.9,
       ));
     }
@@ -206,6 +210,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
           for (final d in _items)
             (
               name: d.name.text.trim(),
+              qty: d.qty,
               lineTotalKurus: parseUserAmount(d.amount.text)!,
               people: {...d.people},
             ),
@@ -517,7 +522,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
                           controller: d.name,
                           textCapitalization: TextCapitalization.sentences,
                           decoration: InputDecoration(
-                            labelText: 'Kalem ${i + 1}',
+                            labelText: 'Kalem ${i + 1}${d.qty == 1 ? '' : ' (× ${formatQty(d.qty)})'}',
                             helperText: d.flagged ? 'Okuma belirsiz — kontrol et' : null,
                             helperMaxLines: 2,
                             hintText: 'ör. Lahmacun',
