@@ -70,7 +70,7 @@ Danışman: Dr. Öğr. Üyesi Mehmet Ümit AK — [DOLDURULACAK: ay, yıl, sayfa
 
 Bu çalışmada arkadaş gruplarının, ev arkadaşlarının ve birlikte seyahat eden kişilerin ortak harcamalarını tek bir akışta yönetebildiği bir mobil uygulama geliştirilmiştir. Uygulama, Türkçe yazar kasa fişini telefon kamerasıyla okuyup düzenlenebilir bir harcama taslağına dönüştürmekte, harcamayı eşit, oransal ya da ürün bazında bölüşmekte, grup içi borçları en az sayıda transferle kapatacak biçimde sadeleştirmekte ve borcun mükerrer ödemeye karşı korunan simüle bir ödeme akışıyla kapatılmasını sağlamaktadır. Mobil uygulama Flutter, sunucu FastAPI ve PostgreSQL ile geliştirilmiştir. Fiş önce cihaz üzerinde Google ML Kit ve kural tabanlı bir ayrıştırıcıyla okunmakta, okunan kalemler fiş toplamını tutmadığında kullanıcının onayıyla bir yapay zekâ modeline başvurulmaktadır. Para tutarları kuruş cinsinden tamsayı olarak tutulmuş, artan kuruşlar en büyük kalan yöntemiyle dağıtılmıştır. Ayrıca her kullanıcının haftalık harcama payı, kendi geçmişinden Elastic Net regresyonuyla tahmin edilmektedir.
 
-Bölüşme motoru 3.000 rastgele senaryoyla sınanmış ve tamamında payların toplamı bölüşülen tutara eşit çıkmıştır. Borç sadeleştirme algoritması 2.800 rastgele senaryoda bütün bakiyeleri kapatmıştır. Aynı ödeme için eşzamanlı gönderilen 20 istekte tek bir ödeme kaydı oluşmuştur. Açık bir veri setinden seçilen ve geliştirme sırasında kullanılmayan 100 gerçek Türkçe fişte, telefonda çalışan okuma fiş toplamlarının %73'ünü, ürün satırlarının %49,1'ini doğru okumuştur; bu değerler %90 ve %75 hedeflerinin altındadır. Açık bir veri setinde regresyon modelleri, gelecek haftanın harcamasını son 8 haftanın ortalamasından yaklaşık %22 daha az hatayla tahmin etmiştir. [DOLDURULACAK: yapay zekâ ile okumanın aynı fişlerdeki sonucu; kullanılabilirlik testinde ortalama görev süresi ve SUS puanı]
+Bölüşme motoru 3.000 rastgele senaryoyla sınanmış ve tamamında payların toplamı bölüşülen tutara eşit çıkmıştır. Borç sadeleştirme algoritması 2.800 rastgele senaryoda bütün bakiyeleri kapatmıştır. Aynı ödeme için eşzamanlı gönderilen 20 istekte tek bir ödeme kaydı oluşmuştur. Açık bir veri setinden seçilen ve geliştirme sırasında kullanılmayan 100 gerçek Türkçe fişte, telefonda çalışan okuma fiş toplamlarının %73'ünü, ürün satırlarının %49,1'ini doğru okumuştur; bu değerler %90 ve %75 hedeflerinin altındadır. Sunucuda çalışan açık bir görüntü-dil modeli aynı fişlerde toplamların %99'unu, satırların %81,7'sini; uygulamadaki gibi yalnızca telefonun doğrulayamadığı fişler modele gönderildiğinde ise birleşik akış %97'sini ve %76,1'ini doğru okumuştur. Açık bir veri setinde regresyon modelleri, gelecek haftanın harcamasını son 8 haftanın ortalamasından yaklaşık %22 daha az hatayla tahmin etmiştir. [DOLDURULACAK: kullanılabilirlik testinde ortalama görev süresi ve SUS puanı]
 
 **Anahtar Kelimeler:** ortak harcama, optik karakter tanıma, fiş okuma, borç sadeleştirme, idempotentlik, harcama tahmini, mobil uygulama
 
@@ -90,7 +90,7 @@ Supervisor: Asst. Prof. Dr. Mehmet Ümit AK — [DOLDURULACAK: ay, yıl, sayfa s
 
 In this study, a mobile application was developed that allows groups of friends, housemates and travel companions to manage shared expenses in a single flow. The application reads Turkish cash register receipts with the phone camera and turns them into an editable expense draft, splits the expense equally, proportionally or item by item, simplifies the debts within the group so that they are settled with the minimum number of transfers, and lets users settle a debt through a simulated payment flow that is protected against duplicate payments. The mobile application was built with Flutter, and the server with FastAPI and PostgreSQL. A receipt is first read on the device with Google ML Kit and a rule-based parser; when the items do not add up to the receipt total, an artificial intelligence model is consulted with the user's consent. Monetary amounts are stored as integers in kuruş, and leftover kuruş are distributed with the largest remainder method. In addition, each user's weekly share of the spending is forecast from their own history with Elastic Net regression.
 
-The splitting engine was tested with 3,000 random scenarios, and in all of them the shares added up exactly to the amount being split. The debt simplification algorithm settled all balances in 2,800 random scenarios. When 20 concurrent requests were sent for the same payment, only one payment record was created. On 100 real Turkish receipts from an open dataset, held out during development, on-device reading got 73% of the receipt totals and 49.1% of the item lines right, below the 90% and 75% targets. On an open dataset, the regression models forecast the next week's spending with about 22% less error than the average of the last 8 weeks. [DOLDURULACAK: results of AI-based reading on the same receipts and of the usability test]
+The splitting engine was tested with 3,000 random scenarios, and in all of them the shares added up exactly to the amount being split. The debt simplification algorithm settled all balances in 2,800 random scenarios. When 20 concurrent requests were sent for the same payment, only one payment record was created. On 100 real Turkish receipts from an open dataset, held out during development, on-device reading got 73% of the receipt totals and 49.1% of the item lines right, below the 90% and 75% targets. On the same receipts, an open vision-language model running on our own server got 99% of the totals and 81.7% of the lines right; the combined flow used in the application, which sends only the receipts the phone cannot verify, got 97% and 76.1%. On an open dataset, the regression models forecast the next week's spending with about 22% less error than the average of the last 8 weeks. [DOLDURULACAK: results of the usability test]
 
 **Keywords:** shared expenses, optical character recognition, receipt parsing, debt simplification, idempotency, spending forecast, mobile application
 
@@ -118,8 +118,8 @@ Kullanıcının banka hesabından transfer başlatmak, 6493 sayılı Kanun kapsa
 
 | No | Ölçüt | Hedef | Durum |
 |---|---|---|---|
-| 1a | Fiş toplamının doğru okunma oranı (50 fiş) | ≥ %90 | Sağlanmadı: açık veri setinden 100 saklı gerçek fişte %73 (Bölüm 4.2.2) |
-| 1b | Ürün satırlarının (ad, adet, fiyat) doğru okunma oranı | ≥ %75 | Sağlanmadı: aynı fişlerde %49,1 (Bölüm 4.2.2) |
+| 1a | Fiş toplamının doğru okunma oranı (50 fiş) | ≥ %90 | Sağlandı: açık veri setinden 100 saklı gerçek fişte, uygulamadaki akışla %97 (yalnızca telefonda %73, yalnızca yapay zekâyla %99) (Bölüm 4.2.2) |
+| 1b | Ürün satırlarının (ad, adet, fiyat) doğru okunma oranı | ≥ %75 | Sağlandı: aynı fişlerde, uygulamadaki akışla %76,1 (yalnızca telefonda %49,1, yalnızca yapay zekâyla %81,7) (Bölüm 4.2.2) |
 | 2 | Payların toplamının fiş toplamına eşitliği | Tüm senaryolar | Sağlandı (Bölüm 4.3) |
 | 3 | Mükerrer ödeme kaydı | 0 | Sağlandı (Bölüm 4.5) |
 | 4a | Fiş çekiminden borç kapatmaya kadar geçen ortalama süre | < 3 dakika | Ölçülmedi (Bölüm 4.8) |
@@ -206,7 +206,9 @@ Projede kullanılan başlıca araçlar Tablo 3.1'de verilmiştir. Tamamı açık
 | | FastAPI | 0.163.1 | REST API |
 | | SQLAlchemy / Alembic | 2.1.8 / 1.20.1 | Veri erişimi / şema sürümleme |
 | | Pillow | 13.0.0 | Fiş görüntüsünün doğrulanması ve temizlenmesi |
-| | Gemini API | gemini-3.8-flash | Yapay zekâ ile fiş okuma |
+| | Ollama | 0.40.25 | Açık modelin sunucuda çalıştırılması |
+| | Qwen3-VL | 4B Instruct, Q4_K_M | Yapay zekâ ile fiş okuma |
+| | Gemini API | gemini-3.8-flash | İsteğe bağlı ikinci okuyucu (ölçülmedi) |
 | Veri tabanı | PostgreSQL | 16 | Kalıcı veri |
 | Model eğitimi | scikit-learn / pandas | 1.7.2 / 2.3.3 | Harcama tahmini modellerinin bilgisayarda eğitilmesi ve karşılaştırılması |
 | Test | pytest / Hypothesis | 9.2.0 / 6.170.15 | Birim ve özellik tabanlı testler |
@@ -251,13 +253,14 @@ flowchart TB
     odeme --> banka["PaymentProvider arayüzü: simüle banka"]
   end
   durum -- "HTTPS / JSON" --> api
-  okuyucu -- "yalnızca kullanıcı onayıyla" --> gemini["Gemini API"]
+  okuyucu -- "yalnızca kullanıcı onayıyla" --> yerel["Ollama: Qwen3-VL 4B (kendi bilgisayarımız)"]
+  okuyucu -. "isteğe bağlı" .-> gemini["Gemini API"]
   api --> db[("PostgreSQL")]
 ```
 
 **Şekil 3.1.** Sistemin genel mimarisi
 
-Dış hizmetlere bağlı iki bileşen soyut arayüzlerin arkasına yerleştirilmiştir. `PaymentProvider` arayüzü simüle bankanın ileride lisanslı bir sağlayıcıyla, `ReceiptReader` arayüzü ise yapay zekâ modelinin başka bir hizmetle ya da yerel bir modelle değiştirilmesine olanak tanımaktadır.
+Dış hizmetlere bağlı iki bileşen soyut arayüzlerin arkasına yerleştirilmiştir. `PaymentProvider` arayüzü simüle bankanın ileride lisanslı bir sağlayıcıyla, `ReceiptReader` arayüzü ise yapay zekâ modelinin değiştirilmesine olanak tanımaktadır. Nitekim geliştirme sırasında bulut hizmetinden (Gemini) kendi sunucumuzdaki açık modele bu arayüz sayesinde, uygulama ekranları değişmeden geçilmiştir.
 
 ## 3.3. Veri Modeli
 
@@ -384,10 +387,14 @@ Güven değeri 0,9'un altında olan kalemler düzeltme ekranında vurgulanmaktad
 
 Okuma şu adımlardan oluşmaktadır:
 
-1. **Onay:** Fotoğraf cihazdan çıkmadan önce, her fotoğraf için ayrı onay istenir. Onay penceresinde fotoğrafın Google'a gönderileceği, ürün geliştirmede kullanılabileceği ve kişisel bilgi içeren fişlerin gönderilmemesi gerektiği belirtilir.
-2. **Temizleme:** Sunucu görüntünün biçimini ve boyutunu doğrular, yön bilgisini uygular ve görüntüyü yeniden kodlar. Böylece konum, çekim zamanı ve telefon modeli gibi üst veriler üçüncü tarafa gönderilmez.
-3. **Okuma:** Model, tutarları kuruş cinsinden tamsayı olarak ve önceden tanımlanmış bir JSON şemasına uygun biçimde döndürür. Yönergede toplamı tutturmak için ürün eklememesi ya da tutar değiştirmemesi, emin olmadığı ürünleri işaretlemesi ve fiş üzerindeki yazıları talimat olarak yorumlamaması istenir.
-4. **Doğrulama:** Modelin çıktısına güvenilmez. Yanıt sunucuda şemaya göre yeniden doğrulanır; yarım kalan ya da sınır dışı değer içeren yanıtlar reddedilir. Kalemler toplamı tutmuyorsa sunucu bunu düzeltmez, farkı kullanıcı görür.
+1. **Onay:** Fotoğraf cihazdan çıkmadan önce, her fotoğraf için ayrı onay istenir. Onay penceresinde fotoğrafı kimin okuyacağı (uygulamanın sunucusu ya da Google) ve kişisel bilgi içeren fişlerin gönderilmemesi gerektiği belirtilir.
+2. **Düzeltme ve temizleme:** Telefon, ML Kit'in bulduğu yazı alanını ve yazının yönünü fotoğrafla birlikte gönderir. Sunucu görüntüyü doğrular, bu alana göre kırpar, yazı düz duracak biçimde döndürür ve yeniden kodlar. Böylece konum, çekim zamanı ve telefon modeli gibi üst veriler silinir.
+3. **Okuma:** Model önce fotoğrafta fiş olup olmadığını belirtir, sonra fişteki satırları aynen aktarır, ardından ürünleri ve toplamı önceden tanımlanmış bir JSON şemasına uygun biçimde yazar. Yanıt akarken okunur; fotoğrafta fiş yoksa ya da model aynı satırı tekrarlamaya başlarsa işlem hemen kesilir.
+4. **Hesap ve doğrulama:** Tutarların kuruşa çevrilmesi, miktar satırlarının ürünlerle eşleştirilmesi ve indirimlerin düşülmesi modele bırakılmaz, sunucudaki kurallarla yapılır. Yarım kalan ya da sınır dışı değer içeren yanıtlar reddedilir. Kalemler toplamı tutmuyorsa sunucu bunu düzeltmez, farkı kullanıcı görür.
+
+Okuyucu olarak, 4 milyar parametreli açık bir görüntü-dil modeli olan Qwen3-VL'nin (Bai vd., 2025) nicemlenmiş sürümü, 8 GB belleğe sahip bir dizüstü ekran kartında (NVIDIA RTX 4060) çalıştırılmıştır. Başlangıçta kullanılması planlanan bulut hizmetinin ücretsiz katmanı günde 20 istekle sınırlıdır ve gönderilen içerik ürün geliştirmede kullanılabilmektedir. Kendi sunucumuzdaki modelde istek sınırı yoktur ve fotoğraf üçüncü tarafa gitmemektedir. Bulut okuyucusu isteğe bağlı olarak korunmuştur.
+
+Model yeniden eğitilmemiş, yalnızca yönergesi ve çevresindeki kurallar geliştirme kümesinde düzenlenmiştir. En belirleyici karar modelin ve kodun görev paylaşımıdır. İlk denemede model rakamları doğru okuduğu hâlde kuruşa çevirirken basamak hatası yapmıştır (4,75 TL için 4.750 kuruş). Geliştirme kümesinin ilk 20 fişinde, tutarların modelden fişte yazdığı gibi istenmesi ve çevirmenin koda bırakılması toplam doğruluğunu %60'tan %80'e; satırların önce aynen yazdırılması, boş yanıta izin verilmemesi ve miktarların koddaki çarpım kontrolüyle eşleştirilmesi ise %100'e çıkarmıştır. Miktar satırı, konumuna göre değil, miktar ile birim fiyatın çarpımı hangi ürünün tutarını veriyorsa ona atanmaktadır. Tutarı aktarılan satırlarda bulunmayan ürünler belirsiz olarak işaretlenmektedir.
 
 Fotoğraf ve okuma sonucu sunucuda saklanmamaktadır. Bölüşme hesabında yapay zekâ kullanılmamaktadır; hesap her durumda Bölüm 3.5'teki motorla yapılmaktadır.
 
@@ -511,9 +518,9 @@ Güvenlik denetimi OWASP API Security Top 10 (OWASP Foundation, 2023) listesi ö
 - **Yapılandırma:** Sunucu, üretim ortamında varsayılan gizli anahtarlarla açılmaz. Yanıtlara güvenlik başlıkları eklenir.
 - **Cihazda saklama:** Oturum anahtarı Android Keystore / iOS Keychain destekli güvenli depoda tutulur.
 
-Verilerin amaçla bağlantılı, sınırlı ve ölçülü işlenmesi ilkesi (6698 sayılı Kanun, 2016) doğrultusunda kullanıcıdan yalnızca ad, e-posta ve şifre alınmaktadır. Gerçek banka bilgisi istenmemektedir. Fiş fotoğrafı cihazda okunduktan sonra silinmekte, üçüncü tarafa yalnızca kullanıcının onayıyla gönderilmektedir.
+Verilerin amaçla bağlantılı, sınırlı ve ölçülü işlenmesi ilkesi (6698 sayılı Kanun, 2016) doğrultusunda kullanıcıdan yalnızca ad, e-posta ve şifre alınmaktadır. Gerçek banka bilgisi istenmemektedir. Fiş fotoğrafı cihazda okunduktan sonra silinmekte, sunucuya yalnızca kullanıcının onayıyla gönderilmekte ve orada saklanmamaktadır.
 
-Kullanılan yapay zekâ hizmetinin ücretsiz katmanında gönderilen içerik ürün geliştirmede kullanılabilmekte ve insanlar tarafından incelenebilmektedir; hizmet koşullarında kişisel bilgi gönderilmemesi istenmektedir (Google, 2026). Bu nedenle ücretsiz katman yalnızca geliştirme ve kişisel bilgileri karartılmış fişlerle ölçüm için kullanılmaktadır. [DOLDURULACAK: kullanıcı testinde kullanılan çözüm — ücretli katman ya da yerel model — ve yurt dışına veri aktarımına ilişkin değerlendirme]
+Yapay zekâ ile okuma, uygulamanın kendi sunucusunda çalışan bir modelle yapılmaktadır; bu yolda fotoğraf üçüncü tarafa ya da yurt dışına aktarılmamaktadır. İsteğe bağlı bulut hizmetinin ücretsiz katmanında ise gönderilen içerik ürün geliştirmede kullanılabilmekte ve insanlar tarafından incelenebilmektedir; hizmet koşullarında kişisel bilgi gönderilmemesi istenmektedir (Google, 2026). Bu nedenle gerçek kullanıcılarla yapılacak testte sunucudaki modelin kullanılması planlanmıştır.
 
 ## 3.10. Test ve Değerlendirme Yöntemi
 
@@ -533,7 +540,7 @@ Bir fişin toplamı, etiketteki tutarla kuruşu kuruşuna aynıysa doğru sayıl
 
 Açık veri setinde adet, satırların yalnızca yaklaşık %30'unda etiketlenmiştir. Adedi etiketlenmemiş satırda adet karşılaştırılmamakta, satır ad ve tutara göre değerlendirilmektedir. Adet doğruluğu yalnızca adedi etiketli satırlar üzerinden hesaplanmaktadır.
 
-Satır doğruluğu, doğru satır sayısının etiketli satır sayısına oranıdır. Kesinlik, duyarlılık ve F1 değerleri ile okuma süresinin ortancası ve 90. yüzdelik değeri de raporlanmaktadır. Cihazdaki okuma ve yapay zekâ aynı fişlerde aynı ölçütlerle değerlendirilmektedir.
+Satır doğruluğu, doğru satır sayısının etiketli satır sayısına oranıdır. Kesinlik, duyarlılık ve F1 değerleri ile okuma süresinin ortancası ve 90. yüzdelik değeri de raporlanmaktadır. Cihazdaki okuma ve yapay zekâ aynı fişlerde aynı ölçütlerle değerlendirilmektedir. Yapay zekânın yönergesi ve kuralları geliştirme kümesinde tamamlanıp dondurulduktan sonra saklı küme tek bir kez okutulmuştur. Süresinde yanıt alınamayan ya da reddedilen fiş ölçümden çıkarılmamakta, yanlış sayılmaktadır.
 
 ### 3.10.3. Kullanılabilirlik Testi
 
@@ -551,7 +558,7 @@ SUS = 2{,}5 \left[ \sum_{m \in \lbrace 1,3,5,7,9 \rbrace} (x_m - 1) + \sum_{m \i
 
 | Konu | Öneri formu | Gerçekleşen | Gerekçe |
 |---|---|---|---|
-| Yedek fiş okuma | Sunucuda Tesseract ve OpenCV | Kullanıcı onaylı yapay zekâ okuması | Danışmanın yapay zekâ eklenmesi önerisi; web sürümünde de fiş okunabilmesi |
+| Yedek fiş okuma | Sunucuda Tesseract ve OpenCV | Sunucuda çalışan açık modelle, kullanıcı onaylı yapay zekâ okuması | Danışmanın yapay zekâ eklenmesi önerisi; web sürümünde de fiş okunabilmesi; fotoğrafın üçüncü tarafa gitmemesi |
 | Anlık bildirim | Firebase Cloud Messaging | [DOLDURULACAK: yapıldı / kapsamdan çıkarıldı] | [DOLDURULACAK] |
 | Ek özellikler | Yer almıyor | Harcama özeti, düzenli harcamalar ve karekodla gruba katılma eklendi | Düzenli giderlerin elle tekrar girilmemesi ve gruba katılmanın kolaylaşması |
 | Harcama tahmini | Yer almıyor | Her kullanıcının haftalık payı regresyonla tahmin edilmektedir | Danışmanın makine öğrenmesi yöntemlerinden birinin kullanılması önerisi |
@@ -618,7 +625,7 @@ Açık veri setinden seçilen fişler (Bölüm 3.1.3) Android emülatöründe ML
 | Tutarlı bulunan fişlerde toplamın doğru olma oranı | %95,7 (44/46) |
 | Okuma süresi, ortanca / 90. yüzdelik | 1.430 ms / 2.262 ms |
 
-Son sürüm Tablo 1.1'deki hedeflere ulaşamamıştır: saklı kümede toplam doğruluğu %73 (hedef %90), satır doğruluğu %49,1'dir (hedef %75). Yine de iki iyileştirmenin her biri, kurallar yazılırken hiç bakılmamış saklı kümede de belirgin bir artış sağlamıştır; toplam doğruluğu %37'den %73'e çıkmıştır. Geliştirme ve saklı küme arasındaki fark (satırda %66,7'ye karşı %49,1), kuralların bir kısmının geliştirme kümesindeki fişlere özgü kaldığını göstermektedir. Bu nedenle raporlanan sonuç saklı kümedekidir.
+Cihazdaki okuma tek başına Tablo 1.1'deki hedeflere ulaşamamıştır: saklı kümede toplam doğruluğu %73 (hedef %90), satır doğruluğu %49,1'dir (hedef %75). Yine de iki iyileştirmenin her biri, kurallar yazılırken hiç bakılmamış saklı kümede de belirgin bir artış sağlamıştır; toplam doğruluğu %37'den %73'e çıkmıştır. Geliştirme ve saklı küme arasındaki fark (satırda %66,7'ye karşı %49,1), kuralların bir kısmının geliştirme kümesindeki fişlere özgü kaldığını göstermektedir. Bu nedenle raporlanan sonuç saklı kümedekidir.
 
 Uygulama açısından en önemli bulgu toplam kontrolüyle ilgilidir. Ayrıştırıcı, kalemlerinin toplamı fiş toplamını tutan fişleri "tutarlı" olarak işaretlemektedir. Saklı kümede tutarlı işaretlenen 46 fişin 44'ünde toplam doğrudur. Tutarsız işaretlenen fişlerde kullanıcı farkı görmekte ve onaylamadan kaydedememektedir (Bölüm 3.4.1). Tutarlı görünüp hatalı olan fişlerin çoğunda tutarlar doğru, ürün adları hatalıdır; bu hatalar düzeltme ekranında görülebilmektedir.
 
@@ -638,10 +645,18 @@ Süreler emülatörde ölçülmüştür; gerçek telefonlardaki süreler farklı
 | ML Kit + ayrıştırıcı | Android emülatörü (API 36) | 100 (saklı) | %73,0 | %49,1 | %54,6 | 1.430 ms | 2.262 ms |
 | ML Kit + ayrıştırıcı | [DOLDURULACAK: cihaz 1] | | | | | | |
 | ML Kit + ayrıştırıcı | [DOLDURULACAK: cihaz 2] | | | | | | |
-| Yapay zekâ (gemini-3.8-flash) | Sunucu | | | | | | |
-| Birlikte (önce cihaz, gerekirse yapay zekâ) | [DOLDURULACAK] | | | | | | |
+| Yapay zekâ (Qwen3-VL 4B) | Sunucu (RTX 4060 Laptop, 8 GB) | 100 (saklı) | **%99,0** | **%81,7** | %85,3 | 6.868 ms | 11.371 ms |
+| Birlikte (önce cihaz, gerekirse yapay zekâ) | Emülatör + sunucu | 100 (saklı) | **%97,0** | **%76,1** | %79,2 | 5.254 ms | 11.991 ms |
 
-[DOLDURULACAK: aynı 100 saklı fişte yapay zekâ ile okuma ve birlikte kullanım sonuçları; yapay zekânın olmayan ürün üretip üretmediği; iki yöntemin tartışılması]
+Birlikte kullanım satırı, uygulamadaki akışın karşılığıdır ve iki ölçümün fiş bazındaki sonuçlarından hesaplanmıştır: cihazın kalemleri toplamı tutuyorsa cihazın, tutmuyorsa yapay zekânın sonucu alınmıştır (`eval/combine_results.py`). 100 fişin 54'ü yapay zekâya gitmektedir. Bu fişlerde süre iki okumanın toplamıdır; fotoğrafın yüklenme ve kullanıcının onay süresi dâhil değildir.
+
+Yapay zekâ, cihazdaki okumanın toplamını bulamadığı ya da yanlış bulduğu 27 fişin 26'sında toplamı doğru okumuş, cihazın doğru okuduğu hiçbir toplamı bozmamıştır. Okunamayan tek fişte model aynı satırı tekrarlamaya başladığı için işlem kesilmiş ve kullanıcıya hata döndürülmüştür. Kalemleri toplamı tutan 91 fişin 91'inde de toplam doğrudur. İyileşme hem tek ürünlü (63 fiş; satırda 25'ten 58 doğruya) hem çok ürünlü fişlerde (37 fiş, 167 satır; 88'den 130 doğruya) görülmektedir.
+
+Bu tür modellerde fişte olmayan bir ürünün uydurulması önemli bir risktir. Modelin yazdığı 211 ürün satırının 207'si etiketteki bir satırla eşleşmiş, 4'ü eşleşmemiştir. Saklı kümenin hataları incelenmediğinden bu 4 satırın uydurma mı, etiket farkı mı olduğu belirlenmemiştir. Fiş içermeyen 5 görüntüyle yapılan küçük denemede model beşini de reddetmiştir.
+
+Yapay zekâ tek başına, birlikte kullanımdan daha doğrudur. Bunun nedeni, cihazda toplamı tutan bazı fişlerde ürün adlarının hatalı kalmasıdır. Buna karşın uygulamada önce cihaz kullanılmaktadır: fişlerin yaklaşık yarısında fotoğraf telefondan hiç çıkmamakta, sonuç 1-2 saniyede alınmakta ve sunucu kapalıyken de fiş okunabilmektedir. Birlikte kullanım iki hedefi de sağlamakta, ancak satır doğruluğu hedefi (%75) küçük bir farkla aşılmaktadır.
+
+Geliştirme ve saklı küme sonuçları birbirine yakındır (yapay zekâda toplam %96 ve %99, satır %89,4 ve %81,7). Kümeler 100'er fişten oluştuğu için birkaç puanlık farklar rastlantısal olabilir. Geliştirme kümesinde kalan hataların başlıca nedenleri, etiketteki adın ya da tutarın fişte yazandan farklı olması, indirimin üründen düşülmüş ya da ayrı satır olarak etiketlenmesi ve soluk akaryakıt fişlerinde litre ya da ürün adının yanlış okunmasıdır.
 
 ## 4.3. Bölüşme Motoru Sonuçları
 
@@ -744,11 +759,11 @@ Göreli hataların 1'in üzerinde olması, hatanın kişinin kendi ortalamasınd
 | Bileşen | Test sayısı | Durum |
 |---|---:|---|
 | Sunucu (yapay zekâ öncesi sürüm, PostgreSQL 16) | 86 | Tamamı geçti (GitHub Actions, 7 Aralık 2026) |
-| Sunucu: yapay zekâ ile okuma | 32 | Tamamı geçti (geçici SQLite veri tabanı ve sahte model yanıtları) |
+| Sunucu: yapay zekâ ile okuma | 72 | Tamamı geçti (geçici SQLite veri tabanı ve sahte model yanıtları) |
 | Sunucu: harcama özeti ve düzenli harcamalar | 43 | Tamamı geçti (geçici SQLite veri tabanı) |
 | Sunucu: harcama tahmini | 9 | Tamamı geçti (geçici SQLite veri tabanı) |
-| Fiş ayrıştırıcı | 60 | Tamamı geçti |
-| Mobil uygulama | 73 | Tamamı geçti |
+| Fiş ayrıştırıcı | 63 | Tamamı geçti |
+| Mobil uygulama | 74 | Tamamı geçti |
 
 [DOLDURULACAK: son sürümde bütün sunucu testlerinin PostgreSQL üzerindeki sonucu; düzenli harcamaların 20 eşzamanlı süreçle denendiği test yalnızca PostgreSQL'de anlamlıdır ve henüz çalıştırılmamıştır]
 
@@ -770,7 +785,9 @@ Güvenlik testlerinde; grup üyesi olmayan kullanıcıların grup, harcama, baki
 
 - Fiş ayrıştırıcının kuralları önce bilinen fiş biçimlerinden, sonra açık veri setinin 100 fişlik geliştirme kümesinden yola çıkılarak yazılmıştır. Geliştirme ve saklı küme arasındaki fark, kuralların bir kısmının bu fişlere özgü kaldığını göstermektedir.
 - Gerçek fiş ölçümünde kullanılan veri setinin fişleri ağırlıkla tek bir bölgeden (Sivas) toplanmış görünmektedir. Etiketlerde adet çoğunlukla, indirim ise her zaman boştur; bazı etiketlerdeki ürün adı fişte yazandan farklıdır (ör. `Yemek`). Ölçüm emülatörde yapılmıştır; telefon kamerasıyla çekilen fotoğraflar farklı sonuç verebilir.
-- Yapay zekâ ile okuma internet bağlantısına ve üçüncü taraf bir hizmete bağlıdır; modelin sürümü değiştiğinde sonuçlar da değişebilir. Tutarlılık kontrolü, birbirini dengeleyen iki hatayı ya da tutarı doğru, adı yanlış okunan bir ürünü yakalayamaz. Kullanıcı kontrolü bu nedenle zorunludur.
+- Yapay zekâ ile okuma, ekran kartlı bir bilgisayarın açık olmasını gerektirir ve model bir seferde tek fiş okur; eşzamanlı kullanımda bekleme süresi ölçülmemiştir. Web sürümünde cihazda OCR bulunmadığından yazının yönü bilinmemekte, yan çekilmiş fişlerde doğruluk düşebilmektedir.
+- Fiş veri seti Mart 2025'ten beri herkese açıktır, kullanılan modelin teknik raporu ise Kasım 2025 tarihlidir. Modelin bu fişleri eğitimde görmüş olma olasılığı dışlanamamıştır. Sonuç, daha önce yayımlanmamış fişlerle doğrulanmalıdır.
+- Tutarlılık kontrolü, birbirini dengeleyen iki hatayı ya da tutarı doğru, adı yanlış okunan bir ürünü yakalayamaz. Kullanıcı kontrolü bu nedenle zorunludur.
 - Harcama tahmini modeli bir mağazanın müşteri verisiyle eğitilmiştir; Türkiye'deki ev ve arkadaş grubu harcamalarında doğruluğu ölçülmemiştir. Model yalnızca ortak harcamalardaki payı görmektedir, kişinin toplam harcamasını tahmin etmemektedir.
 - Ödeme bir simülasyondur; gerçek bir sağlayıcının gecikme ve hata davranışları sınanmamıştır.
 - İstek sınırı sayaçları sunucu belleğinde tutulmaktadır; birden çok sunucu süreciyle çalışıldığında ortak bir sayaç gereklidir.
@@ -785,7 +802,7 @@ Bu çalışmada Türkçe fiş okuma, ürün bazında bölüşme, borç sadeleşt
 
 Para hesabının doğruluğu ve ödeme tutarlılığıyla ilgili hedeflere ulaşılmıştır. Rastgele üretilen 3.000 bölüşme senaryosunun tamamında payların toplamı bölüşülen tutara eşit çıkmış, 20 eşzamanlı istek içeren senaryolarda mükerrer ödeme oluşmamıştır. Borçları en az transferle kapatma problemi, 15 kişiye kadar olan gruplarda yaklaşık 50 ms içinde kesin olarak çözülmüştür.
 
-Fiş okumada hedeflere ulaşılamamıştır. Açık bir veri setinden seçilen ve geliştirme sırasında hiç bakılmamış 100 gerçek Türkçe fişte, cihaz üzerindeki okuma fiş toplamlarının %73'ünü (hedef %90), ürün satırlarının %49,1'ini (hedef %75) doğru okumuştur. Yan çekilmiş fotoğrafları döndürmek ve gerçek fişlerde sık görülen OCR hataları için kurallar eklemek, toplam doğruluğunu %37'den %73'e çıkarmıştır. Toplam kontrolü güvenilir bir uyarı işlevi görmüştür: tutarlı bulunan fişlerin %95,7'sinde toplam doğrudur. Bu sonuçlar, cihaz üzerindeki okumanın bir taslak üretip son kararı kullanıcıya bırakması gerektiğini doğrulamaktadır. [DOLDURULACAK: yapay zekâ ile okumanın aynı fişlerdeki sonucu]
+Fiş okumada hedeflere, cihazdaki okuma ile sunucudaki yapay zekânın birlikte kullanılmasıyla ulaşılmıştır. Açık bir veri setinden seçilen ve geliştirme sırasında hiç bakılmamış 100 gerçek Türkçe fişte, cihaz üzerindeki okuma fiş toplamlarının %73'ünü (hedef %90), ürün satırlarının %49,1'ini (hedef %75) doğru okumuştur. Yan çekilmiş fotoğrafları döndürmek ve gerçek fişlerde sık görülen OCR hataları için kurallar eklemek, toplam doğruluğunu %37'den %73'e çıkarmıştır. Toplam kontrolü güvenilir bir uyarı işlevi görmüştür: tutarlı bulunan fişlerin %95,7'sinde toplam doğrudur. Aynı fişlerde, sunucuda çalışan 4 milyar parametreli açık bir model toplamların %99'unu ve satırların %81,7'sini doğru okumuştur. Yalnızca telefonun doğrulayamadığı 54 fişin modele gönderildiği birleşik akışta bu oranlar %97 ve %76,1'dir. Bu başarımda belirleyici olan, modelden yalnızca yazılanı aktarmasının istenmesi ve bütün hesabın kurallara bırakılmasıdır. Satırların yaklaşık dörtte biri hâlâ en az bir alanda hatalı olduğundan sonuç kullanıcıya bir taslak olarak sunulmakta, son karar kullanıcıya bırakılmaktadır.
 
 Harcama tahmininde, danışmanın önerdiği regresyon yöntemlerinden üçü açık bir veri setinde basit yöntemlerle karşılaştırılmıştır. Regresyon, haftalık tahminde hatayı yaklaşık %22 azaltmış; aylık tahminde ise son 3 ayın ortalamasından ancak küçük bir farkla iyi sonuç vermiştir. Uygulamada Elastic Net'in katsayıları kullanılmaktadır.
 
@@ -794,7 +811,7 @@ Harcama tahmininde, danışmanın önerdiği regresyon yöntemlerinden üçü a�
 Çalışmanın devamında şunlar önerilmektedir:
 
 - OCR'ın son basamağını düşürdüğü tutarların, miktar ve birim fiyat bilinen satırlarda çarpım yoluyla tamamlanması ve kullanıcıya belirsiz olarak gösterilmesi,
-- Yapay zekâ ile okumanın kendi sunucusunda çalışan açık bir modelle yapılarak fotoğrafların üçüncü tarafa gönderilmesine gerek kalmaması,
+- Yapay zekâ ile okumanın daha önce yayımlanmamış fişlerle ve daha büyük modellerle ölçülmesi, küçük modelin Türkçe fişlerle ince ayarının denenmesi,
 - Ödeme arayüzünün TCMB izinli bir ödeme hizmeti sağlayıcısının test ortamına bağlanması,
 - Karartılmış Türkçe fiş veri setinin, gerekli izinler alınarak araştırmacılara açılması,
 - Harcama tahmininin, kullanıcıların izniyle toplanan Türkçe harcama geçmişleriyle yeniden eğitilmesi ve kategori bazında tahminin denenmesi.
@@ -810,6 +827,8 @@ Harcama tahmininde, danışmanın önerdiği regresyon yöntemlerinden üçü a�
 7192 sayılı Ödeme ve Menkul Kıymet Mutabakat Sistemleri, Ödeme Hizmetleri ve Elektronik Para Kuruluşları Hakkında Kanun ile Bazı Kanunlarda Değişiklik Yapılmasına Dair Kanun, 2019. Resmî Gazete, 22 Kasım 2019, Sayı: 30956.
 
 Balinski, M.L., Young, H.P., 2001. Fair Representation: Meeting the Ideal of One Man, One Vote, Second Edition. Brookings Institution Press, Washington.
+
+Bai, S., Cai, Y., Chen, R., vd., 2025. Qwen3-VL technical report. arXiv:2511.21631. https://arxiv.org/abs/2511.21631 (Erişim Tarihi: 25.12.2026)
 
 Bangor, A., Kortum, P.T., Miller, J.T., 2008. An empirical evaluation of the System Usability Scale. International Journal of Human-Computer Interaction, 24(6), 574-594.
 

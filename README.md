@@ -45,16 +45,23 @@ IMAGES=dataset/external/scu/dev/images LABELS=dataset/external/scu/dev/labels RU
     bash eval/run_mlkit_eval.sh
 ```
 Ayrıştırıcıyı geliştirirken yalnızca **dev** kümesine bakılır; **holdout** kümesi son ölçüm içindir
-(15 Aralık 2026, emülatör: toplam %73, satır %49,1 — `eval/results/mlkit-scu-holdout.json`).
+(emülatör, yalnızca telefon: toplam %73, satır %49,1; yerel yapay zekâ: %99 / %81,7; uygulamadaki akış:
+%97 / %76,1 — `eval/results/*-scu-holdout.json`).
 
 ### Yapay zekâ ile karşılaştırma
-Aynı fişleri Gemini'ye okutup aynı ölçütlerle puanlar (`GEMINI_API_KEY` gerekir). Görüntüler Google'a
-gönderildiği için yalnızca **karartılmış** fişlerle kullanılır:
+Aynı fişleri uygulamanın yapay zekâ okuyucusuna verip aynı ölçütlerle puanlar. `--reader local` bu
+bilgisayardaki modeli kullanır (aşağıda, 5. adım). `--reader gemini` görüntüleri Google'a gönderir;
+yalnızca **karartılmış** ya da açık veri setindeki fişlerle kullanılır.
 ```bash
-backend/.venv/Scripts/python eval/run_ai_eval.py --images dataset/images --out eval/ocr/ai
-cd packages/receipt_parser && dart run bin/evaluate.dart --ocr ../../eval/ocr/ai \
-    --labels ../../dataset/labels --out ../../eval/results/ai.json
+(cd packages/receipt_parser && dart run bin/regions.dart ../../eval/ocr/mlkit-scu-dev \
+    > ../../eval/ocr/regions-scu-dev.json)       # telefonun bulduğu yazı alanı ve yönü
+backend/.venv/Scripts/python eval/run_ai_eval.py --reader local --images dataset/external/scu/dev/images \
+    --regions eval/ocr/regions-scu-dev.json --out eval/ocr/local-scu-dev
+(cd packages/receipt_parser && dart run bin/evaluate.dart --ocr ../../eval/ocr/local-scu-dev \
+    --labels ../../dataset/external/scu/dev/labels --out ../../eval/results/local-scu-dev.json)
 ```
+[eval/combine_results.py](eval/combine_results.py) iki ölçümden uygulamadaki akışın (önce telefon, toplam
+tutmuyorsa yapay zekâ) sonucunu hesaplar.
 
 ### Harcama tahmini modeli
 Haftalık tahminde kullanılan Elastic Net bilgisayarda eğitilir; sunucuya yalnızca katsayıları konur
@@ -126,12 +133,19 @@ Cihazda OCR (ML Kit) web'de yoktur; fiş fotoğrafı web'de ancak aşağıdaki y
 
 ### 5. Yapay zekâ ile fiş okuma (isteğe bağlı)
 Önce cihazdaki ML Kit + `receipt_parser` çalışır. Kalemler fiş toplamını tutmuyorsa (ya da web'de),
-kullanıcı onaylarsa fotoğraf sunucu üzerinden Gemini'ye okutulur; sonuç yine düzeltilebilir bir taslaktır.
-1. <https://aistudio.google.com/apikey> adresinden anahtar al.
-2. `backend/.env` dosyasında `GEMINI_API_KEY=` satırına yaz ve arka ucu yeniden başlat.
+kullanıcı onaylarsa fotoğraf sunucuda yapay zekâya okutulur; sonuç yine düzeltilebilir bir taslaktır.
 
-Anahtar yoksa seçenek uygulamada görünmez, diğer her şey aynı çalışır. Model `GEMINI_MODEL` ile değişir;
-başka bir sağlayıcı için [reader.py](backend/app/receipts/reader.py) içindeki `ReceiptReader` arayüzü uygulanır.
+**Bu bilgisayardaki model (önerilen):** fotoğraf üçüncü tarafa gitmez, ücret ve istek sınırı yoktur.
+1. [Ollama](https://ollama.com)'yı kur ve modeli indir (3,3 GB; 8 GB ekran kartında denendi):
+   `ollama pull qwen3-vl:4b-instruct`
+2. `backend/.env` dosyasına `OLLAMA_MODEL=qwen3-vl:4b-instruct` yaz ve arka ucu yeniden başlat.
+
+Ollama kapalıysa seçenek uygulamada kendiliğinden gizlenir.
+
+**Google Gemini:** <https://aistudio.google.com/apikey> adresinden aldığın anahtarı `GEMINI_API_KEY=`
+satırına yaz (`OLLAMA_MODEL` boş olmalı). Ücretsiz katmanda `gemini-3.8-flash` günde 20 istekle sınırlıdır.
+
+İkisi de yoksa seçenek görünmez, diğer her şey aynı çalışır. Başka bir sağlayıcı için [reader.py](backend/app/receipts/reader.py) içindeki `ReceiptReader` arayüzü uygulanır.
 Veri koruma notları: [docs/guvenlik.md](docs/guvenlik.md).
 
 ### 6. Davet karekodu

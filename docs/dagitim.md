@@ -20,7 +20,8 @@ postgresql+psycopg://KULLANICI:SIFRE@SUNUCU/VERITABANI?sslmode=require
 | `DATABASE_URL` | 1. adımdaki adres |
 | `JWT_SECRET` | rastgele, ≥32 karakter |
 | `PAYMENT_WEBHOOK_SECRET` | rastgele, ≥32 karakter |
-| `GEMINI_API_KEY` | isteğe bağlı; boşsa yapay zekâ ile fiş okuma kapalı (gerçek kullanıcılarla ücretli katman: `docs/guvenlik.md`) |
+| `OLLAMA_MODEL`, `OLLAMA_URL` | isteğe bağlı; yapay zekâ ile fiş okumayı kendi bilgisayarımızdaki modelle yapar ve Gemini'nin önüne geçer. Ekran kartı olmayan barındırmada kullanılamaz; `OLLAMA_URL` üçüncü tarafın sunucusu **olamaz**, çünkü uygulama kullanıcıya fotoğrafın başkasına gitmediğini söyler |
+| `GEMINI_API_KEY` | isteğe bağlı; `OLLAMA_MODEL` de boşsa yapay zekâ ile fiş okuma kapalı (gerçek kullanıcılarla ücretli katman: `docs/guvenlik.md`) |
 | `GEMINI_MODEL` | isteğe bağlı; varsayılan `gemini-3.8-flash` |
 | `RECURRING_CHECK_SECONDS` | isteğe bağlı; günü gelen düzenli harcamaların denetlenme aralığı, varsayılan `3600`, `0` kapatır |
 | `PORT` | hizmet veriyorsa otomatik |

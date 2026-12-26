@@ -11,10 +11,10 @@
 | 2 — Kimlik + gruplar | ✅ | Kayıt/giriş, davet koduyla katılma, IDOR testleri |
 | 3 — Harcama + bölüşme | ✅ | Eşit/oransal/ürün bazında; 3×1.000 özellik testi; Python↔Dart 206 ortak vektör |
 | 4 — Bakiye + sadeleştirme | ✅ | n ≤ 15 kesin DP, kaba kuvvetle doğrulandı; asıl/sadeleştirilmiş görünüm |
-| 5 — Veri seti + kamera | 🟡 | Kamera/galeri + cihazda ML Kit hazır, emülatörde doğrulandı; ilk debug APK derlendi (M1). **Gerçek fiş veri seti (≥50) kullanıcıda** |
-| 6 — Ayrıştırıcı + değerlendirme | 🟡 | Ayrıştırıcı + eğiklik düzeltmeli satır gruplama; cihazda değerlendirme düzeni (`eval/run_mlkit_eval.sh`). 12 sentetik fişte toplam %100, satır %96,6. **Gerçek fişlerle ölçüm bekliyor** |
-| 7 — Düzeltme ekranı | 🟡 kısmen | Fişten taslak, belirsiz kalem vurgusu, toplam kontrolü + zorunlu onay hazır. Tesseract yedeği yerine **yapay zekâ ile okuma** (danışman önerisi): toplam tutmuyorsa ya da web'de, kullanıcı onayıyla fotoğraf Gemini'ye okutulur; sağlayıcı değiştirilebilir. Sahte modelle uçtan uca denendi; **gerçek modelle ölçüm API anahtarını bekliyor** |
-| 8 — OCR iyileştirme | ⏳ | Gerçek veri setiyle hata analizi |
+| 5 — Veri seti + kamera | 🟡 | Kamera/galeri + cihazda ML Kit hazır, emülatörde doğrulandı; ilk debug APK derlendi (M1). Gerçek fişler için açık SCU-CENG veri seti kullanıldı (100 geliştirme + 100 saklı). **2 gerçek Android telefonda deneme bekliyor** |
+| 6 — Ayrıştırıcı + değerlendirme | 🟡 | Ayrıştırıcı + eğiklik düzeltmeli satır gruplama; cihazda değerlendirme düzeni (`eval/run_mlkit_eval.sh`). 12 sentetik fişte toplam %100, satır %96,6. 100 saklı gerçek fişte yalnızca telefonda toplam %73, satır %49,1 |
+| 7 — Düzeltme ekranı | 🟡 kısmen | Fişten taslak, belirsiz kalem vurgusu, toplam kontrolü + zorunlu onay hazır. Tesseract yedeği yerine **yapay zekâ ile okuma** (danışman önerisi): toplam tutmuyorsa ya da web'de, kullanıcı onayıyla fotoğraf sunucudaki açık modele (Ollama, Qwen3-VL 4B) okutulur; Gemini isteğe bağlı kaldı |
+| 8 — OCR iyileştirme | 🟡 öne alındı | 100 saklı fişte yapay zekâ toplam %99, satır %81,7; uygulamadaki akış (önce telefon, gerekirse yapay zekâ) %97 / %76,1: **iki hedef de sağlandı** (24-25 Aralık 2026, emülatör + RTX 4060). **2 gerçek telefonda ölçüm bekliyor** |
 | 9 — Ödeme arka ucu | ✅ öne alındı | Simüle banka (HMAC imzalı bildirim), idempotentlik, advisory lock, zaman aşımı; 13 işlevsel + 4 eşzamanlılık testi (20 paralel istek), mutasyonla doğrulandı |
 | 10 — Ödeme arayüzü + bildirim | 🟡 kısmen | Ödeme arayüzü hazır: "Öde" → kısmi/tam tutar → "SİMÜLASYON" etiketli simüle banka onayı → durum takibi (3 sn'de bir ve uygulama ön plana dönünce sorgu), ödeme geçmişi. Yanıt kaybolursa aynı anahtarla yeniden deneme (mutasyonla doğrulandı); 7 widget testi, gerçek arka uçla uçtan uca denendi. **FCM bildirimleri bekliyor** |
 | 11 — Güvenlik + yayın | 🟡 kısmen | İstek sınırları (giriş IP+e-posta, kayıt, katılma, ödeme), güvenlik başlıkları, üretimde varsayılan anahtarla açılmama, /docs kapalı; OWASP API Top 10 + KVKK listesi (`docs/guvenlik.md`); üretim Docker imajı (root olmayan) doğrulandı; sürüm imzası ayarı; sürüm APK'sı (R8 kurallarıyla) derlendi ve emülatörde açıldı. **Barındırma hesabı + gerçek dağıtım ve 2 kişilik pilot bekliyor** |
@@ -29,7 +29,7 @@
 | Öncelik | Özellik |
 |---|---|
 | **Must** | Kayıt/giriş, grup oluşturma + davet, elle harcama, eşit/oransal/ürün bazında bölüşme, indirim/servis ücreti dağıtımı, borç-alacak ekranı, borç sadeleştirme, kamerayla fiş → ML Kit OCR → düzeltme ekranı → harcama, kalem toplamı–fiş toplamı kontrolü, simüle ödeme (beklemede/başarılı/başarısız + idempotentlik), APK |
-| **Should** | Sunucu tarafı yapay zekâ ile okuma yedeği (Gemini; Tesseract + OpenCV yerine), FCM bildirimleri (hatırlatma, ödeme isteği, sonuç), asıl/sadeleştirilmiş borç görünümü, OCR değerlendirme modu |
+| **Should** | Sunucu tarafı yapay zekâ ile okuma yedeği (yerel açık model; Tesseract + OpenCV yerine) ✅, FCM bildirimleri (hatırlatma, ödeme isteği, sonuç), asıl/sadeleştirilmiş borç görünümü, OCR değerlendirme modu |
 | **Could** | iOS derlemesi, karekod ile ödeme bilgisi paylaşımı, karekodla gruba katılma ✅, harcama kategorileri/özet ✅, düzenli harcamalar ✅, regresyonla haftalık harcama tahmini ✅, karanlık tema ✅ |
 | **Won't** | Gerçek para transferi, mağaza yayını, çoklu para birimi, çevrimdışı senkronizasyon |
 
@@ -56,7 +56,7 @@
 
 **Kritik tasarım kararı — tek ayrıştırıcı:** Fiş ayrıştırıcı (`receipt_parser`) saf Dart paketi olarak yazılır.
 - Uygulama ML Kit'ten gelen satırları bu paketle ayrıştırır.
-- Yapay zekâ yedeği (Gemini) kalemleri doğrudan çıkarır; sonuç aynı `ParsedReceipt` yapısına çevrilir ve aynı toplam kontrolünden geçer.
+- Yapay zekâ yedeği (yerel Qwen3-VL, isteğe bağlı Gemini) fişi aktarır, hesabı kod yapar; sonuç aynı `ParsedReceipt` yapısına çevrilir ve aynı toplam kontrolünden geçer.
 - Değerlendirme betiği de aynı paketi `dart run` ile kullanır → iki OCR motoru adil karşılaştırılır.
 
 ### Klasör yapısı (monorepo)
@@ -78,7 +78,7 @@ Bitirme/
 | Katman | Seçim |
 |---|---|
 | Mobil | Flutter 3.x, Riverpod, go_router, dio, freezed/json_serializable, `google_mlkit_text_recognition`, `camera`/`image_picker`, `flutter_secure_storage`, `firebase_messaging` |
-| Arka uç | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, PyJWT + argon2, Gemini API (`httpx`), Pillow, `firebase-admin` |
+| Arka uç | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, PyJWT + argon2, Ollama ve isteğe bağlı Gemini API (`httpx`), Pillow, `firebase-admin` |
 | Test | pytest, **Hypothesis** (özellik tabanlı testler), httpx, `flutter_test`, `integration_test` |
 | Altyapı | Docker Compose (yerel Postgres), GitHub Actions, ücretsiz barındırma (ör. Render/Fly.io + Neon/Supabase Postgres) |
 
