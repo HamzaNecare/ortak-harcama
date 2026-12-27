@@ -48,6 +48,9 @@ class ReceiptReader(ABC):
         """Okuyucu şu an kullanılabilir mi? Uygulama seçeneği buna göre gösterir."""
         return True
 
+    def warm_up(self) -> None:  # noqa: B027 - isteğe bağlı
+        """Kullanıcı birazdan fiş okutabilir; gerekiyorsa hazırlık yapılır."""
+
     @abstractmethod
     def read(self, jpeg: bytes) -> ReceiptDraft:
         """Fişi okur. Okunamazsa ReceiptReadError türlerinden birini fırlatır."""

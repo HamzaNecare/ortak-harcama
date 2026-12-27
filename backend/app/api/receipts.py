@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 
 from app.api.deps import CurrentUser
 from app.core.db import DbSession
@@ -57,10 +57,11 @@ def _text_region(
 
 
 @router.get("/ai")
-def ai_status(user: CurrentUser, reader: Reader) -> AiReceiptStatus:
+def ai_status(user: CurrentUser, reader: Reader, tasks: BackgroundTasks) -> AiReceiptStatus:
     """Yapay zekâ ile okuma açık mı? Uygulama seçeneği buna göre gösterir."""
     if reader is None or not reader.available():
         return AiReceiptStatus(enabled=False)
+    tasks.add_task(reader.warm_up)  # yanıt beklemez
     return AiReceiptStatus(enabled=True, provider=reader.provider)
 
 

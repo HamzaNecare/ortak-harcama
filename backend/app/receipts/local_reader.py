@@ -30,6 +30,8 @@ log = logging.getLogger(__name__)
 
 # Daha büyük fotoğraf 8 GB ekran kartı belleğini doldurup okumayı dakikalara çıkarıyor
 _MAX_SIDE = 1600
+_KEEP_ALIVE = "30m"  # art arda fişlerde model yeniden yüklenmesin
+_CONTEXT = 8192
 
 _INSTRUCTIONS = """\
 Türkçe yazar kasa fişi okuyorsun. Fotoğraftaki fişi verilen JSON şemasına göre çıkar.
@@ -241,6 +243,99 @@ def build_receipt(t: _Transcript) -> ModelReceipt:
     )
 
 
+# -------------------------------------------------------------- erken bitirme
+
+_LETTERS = re.compile(r"[^\W\d_]{2}")
+# Fişin başlığındaki bilgi satırları: tarih, fiş numarası, müşteri…
+_HEADER = re.compile(
+    r"^\W*(TARIH|SAAT|FIS|FATURA|BILGI|BELGE|MERSIS|ETTN|REF|MUSTERI|SIPARIS|KASA|MAGAZA|TUR|NO)\b"
+    r"|\d{6}|\b\d\d[./:-]\d\d\b"
+)
+_AMOUNT_END = re.compile(r"[*•+₺]?\s*\d[\d.]*[.,]\d{2}\s*(?:TL|₺)?\s*$")
+_RATE_END = re.compile(r"\s*[%*/]\s?\d{1,2}\s*$")
+_BARCODE = re.compile(r"^[#\s]*\d{7,}[#\s]*")
+_UNIT = re.compile(r"^\s*(TL|₺)?\s*/?\s*(ADET|AD|KG|LT|L|TL)\b", re.IGNORECASE)  # "x 11,96 TL/AD"
+
+
+def _items_from_lines(lines: list[str]) -> list[_Item] | None:
+    """Aktarılan satırlardan ürünler. Belirsizlikte None: o zaman modelin listesi beklenir."""
+    items: list[_Item] = []
+    pending: str | None = None  # tutarı sonraki satırda olan ürün adı
+    rated = False  # bu ürünün KDV oranı görüldü
+    summary = False  # KDV / ara toplam satırının tutarı alt satırda olabilir
+    for line in lines:
+        key = _fold(line)
+        if _SUMMARY.match(key):
+            pending, summary = None, True
+            continue
+        if _is_discount(key) or re.search(r"-\s*$|\*\s*-|-D$", key):
+            return None  # indirimin hangi ürüne ait olduğuna model karar verir
+        qty = _QTY.search(line)
+        rest = _BARCODE.sub("", line)
+        if qty and not _LETTERS.search(line[: qty.start()]):
+            rest = _UNIT.sub("", line[qty.end() :])
+        amount = _AMOUNT_END.search(rest)
+        head = rest[: amount.start()] if amount else rest
+        name = _RATE_END.sub("", head).strip(" *•#")
+        rated = rated or name != head.strip(" *•#")
+        if not _LETTERS.search(name):
+            if amount is None or (summary and pending is None):
+                continue
+            if pending is None:
+                return None
+            name = pending
+        elif amount is None:
+            if _HEADER.search(key):
+                pending = None  # ürünler bundan sonra başlar
+            elif pending is not None:
+                return None  # ad iki satıra bölünmüş olabilir
+            elif not name.startswith("+"):  # menünün içindekiler: "+M.ORTA PATATES"
+                pending = name
+            continue
+        elif pending is not None:
+            return None
+        if not rated and re.search(r"\s\D?\d{1,3}$", name):
+            return None  # "YEMEK 38": yanlış okunmuş KDV oranı olabilir
+        items.append(_Item(name=name, line_total=amount[0].strip(" •+")))
+        pending, rated, summary = None, False, False
+    return items or None
+
+
+def early_receipt(merchant: str | None, lines: list[str]) -> ModelReceipt | None:
+    """TOPLAM satırı geldiyse ve ürünler onu kuruşu kuruşuna tutuyorsa fiş hazırdır.
+
+    Modelin geri kalanı (ödeme bilgileri ve aynı ürünlerin listesi) beklenmez.
+    """
+    at = next((n for n, line in enumerate(lines) if _TOTAL_LINE.match(_fold(line))), None)
+    if at is None:
+        return None
+    printed = _last_amount(lines[at]) or _last_amount("".join(lines[at + 1 : at + 2]))
+    items = _items_from_lines(lines[:at]) if printed else None
+    if not items:
+        return None
+    receipt = build_receipt(
+        _Transcript(
+            merchant=merchant, lines=lines[: at + 2], items=items, total="YOK", discount="YOK"
+        )
+    )
+    exact = sum(i.line_total_kurus for i in receipt.items) == printed == receipt.total_kurus
+    return receipt if exact and not receipt.discount_kurus else None
+
+
+_STRING = r'"(?:[^"\\]|\\.)*"'
+_LINES_SO_FAR = re.compile(
+    rf'"merchant"\s*:\s*(null|{_STRING})\s*,\s*"lines"\s*:\s*\[((?:\s*{_STRING}\s*,?)*)'
+)
+
+
+def _lines_so_far(text: str) -> tuple[str | None, list[str]]:
+    """Yarım JSON'daki tamamlanmış satırlar."""
+    m = _LINES_SO_FAR.search(text)
+    if m is None:
+        return None, []
+    return json.loads(m[1]), [json.loads(x) for x in re.findall(_STRING, m[2])]
+
+
 # ----------------------------------------------------------------------- okuyucu
 
 
@@ -274,15 +369,31 @@ class OllamaReader(ModelReceiptReader):
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
             return False
 
+    def warm_up(self) -> None:
+        """Modeli belleğe yükler (~5 sn). Kullanıcı onay penceresini okurken yapılır."""
+        body = {
+            "model": self.model,
+            "keep_alive": _KEEP_ALIVE,
+            "options": {"num_ctx": _CONTEXT},  # okumadakiyle aynı olmazsa model yeniden yüklenir
+        }
+        try:
+            with httpx.Client(timeout=self._timeout, transport=self._transport) as client:
+                client.post(f"{self._url}/api/generate", json=body)
+        except httpx.HTTPError as e:
+            log.warning("Model önceden yüklenemedi: %s", type(e).__name__)
+
     def _extract(self, jpeg: bytes) -> ModelReceipt:
         try:
-            return build_receipt(_Transcript.model_validate_json(self._call(jpeg)))
+            answer = self._call(jpeg)
+            if isinstance(answer, ModelReceipt):
+                return answer
+            return build_receipt(_Transcript.model_validate_json(answer))
         except ValidationError as e:
             # Fiş içeriği günlüğe yazılmaz, yalnızca hata sayısı
             log.warning("Yerel modelin çıktısı şemaya uymuyor (%d hata)", e.error_count())
             raise NotAReceipt(UNREADABLE) from e
 
-    def _call(self, jpeg: bytes) -> str:
+    def _call(self, jpeg: bytes) -> str | ModelReceipt:
         with Image.open(io.BytesIO(jpeg)) as img:
             img.thumbnail((_MAX_SIDE, _MAX_SIDE))
             out = io.BytesIO()
@@ -290,7 +401,7 @@ class OllamaReader(ModelReceiptReader):
         body = {
             "model": self.model,
             "format": _SCHEMA,
-            "keep_alive": "30m",  # art arda fişlerde model yeniden yüklenmesin
+            "keep_alive": _KEEP_ALIVE,
             "messages": [
                 {"role": "system", "content": _INSTRUCTIONS},
                 {
@@ -299,7 +410,7 @@ class OllamaReader(ModelReceiptReader):
                     "images": [base64.b64encode(out.getvalue()).decode()],
                 },
             ],
-            "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 3500},
+            "options": {"temperature": 0, "num_ctx": _CONTEXT, "num_predict": 3500},
         }
         try:
             return self._stream(body)
@@ -307,9 +418,9 @@ class OllamaReader(ModelReceiptReader):
             log.warning("Ollama yanıt vermedi: %s", type(e).__name__)
             raise ReaderUnavailable(BUSY) from e
 
-    def _stream(self, body: dict) -> str:
-        """Yanıtı akarken okur: fiş olmayan fotoğraf ve tekrara düşen model bekletmez."""
-        text, deadline = "", time.monotonic() + self._timeout_s
+    def _stream(self, body: dict) -> str | ModelReceipt:
+        """Yanıtı akarken okur: hazır olan fiş, fiş olmayan fotoğraf ve tekrar bekletmez."""
+        text, deadline, seen = "", time.monotonic() + self._timeout_s, 0
         with (
             httpx.Client(timeout=self._timeout, transport=self._transport) as client,
             client.stream("POST", f"{self._url}/api/chat", json=body) as res,
@@ -326,6 +437,12 @@ class OllamaReader(ModelReceiptReader):
                     break  # yarım kalan yanıt: eksik kalemle taslak açılmaz
                 if len(text) < 60 and _OTHER_PHOTO.match(text):
                     raise NotAReceipt("Fotoğrafta okunabilir bir fiş bulunamadı.")
+                if '"' in part["message"]["content"]:
+                    merchant, lines = _lines_so_far(text)
+                    if len(lines) > seen:
+                        seen = len(lines)
+                        if receipt := early_receipt(merchant, lines):
+                            return receipt
                 if n % 50 == 49 and _LOOP.search(text[-1200:]):
                     break
                 if time.monotonic() > deadline:

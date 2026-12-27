@@ -12,7 +12,7 @@ from app.core.config import Settings
 from app.main import app
 from app.receipts import reader as reader_module
 from app.receipts.image import TextRegion, clean_receipt_image
-from app.receipts.local_reader import OllamaReader, parse_kurus
+from app.receipts.local_reader import OllamaReader, early_receipt, parse_kurus
 from app.receipts.reader import (
     GeminiReader,
     NotAReceipt,
@@ -41,6 +41,8 @@ def answer(lines, items, total, discount="YOK", photo="fiş", merchant="ÖRNEK M
 
 
 SIMPLE = answer(["SÜT 1 L %1 *34,50", "TOPLAM *34,50"], [("SÜT 1 L", "34,50")], "34,50")
+# Ürünler toplamı tutmuyor: yanıtın sonu beklenir
+UNSURE = answer(["SÜT 1 L %1 *34,50", "TOPLAM *44,50"], [("SÜT 1 L", "34,50")], "44,50")
 
 
 class FakeOllama:
@@ -207,7 +209,7 @@ def test_mismatch_is_not_hidden():
 
 
 def test_amount_missing_from_transcript_is_flagged():
-    d = read(["SU *5,00", "TOPLAM *5,00"], [("SU", "5,00"), ("HAYALET", "7,00")], "5,00")
+    d = read(["SU *5,00", "TOPLAM *12,00"], [("SU", "5,00"), ("HAYALET", "7,00")], "12,00")
     assert [i.confidence for i in d.items] == [1, 0.5]
 
 
@@ -242,7 +244,7 @@ def test_endless_repetition_is_cut():
 
 @pytest.mark.parametrize(
     ("payload", "reason"),
-    [(SIMPLE, "length"), ("{yarım json", "stop"), ("", "stop"), ({"photo": "fiş"}, "stop")],
+    [(UNSURE, "length"), ("{yarım json", "stop"), ("", "stop"), ({"photo": "fiş"}, "stop")],
 )
 def test_unusable_answers_are_not_receipts(payload, reason):
     with pytest.raises(NotAReceipt):
@@ -315,6 +317,66 @@ def test_bad_region_does_not_lose_the_photo():
         assert img.size == (400, 800)
 
 
+# -------------------------------------------------------------- erken bitirme
+
+
+def _early(lines):
+    receipt = early_receipt("MARKET", lines)
+    return receipt and [(i.name, i.qty, i.line_total_kurus) for i in receipt.items]
+
+
+def test_finished_receipt_does_not_wait_for_the_rest():
+    lines = ["2 X 3,00", "KEK %1 *6,00", "SU %1 *4,00", "TOPLAM *10,00"]
+    slip = [f"POS SATIRI {n}" for n in range(40)]
+    fake = FakeOllama(answer(lines + slip, [("BAŞKA", "10,00")], "10,00"))
+    draft = fake.reader.read(photo())
+    assert rows(draft) == [("KEK", 2, 300, 600), ("SU", 1, 400, 400)]
+    assert (draft.merchant, draft.total_kurus) == ("ÖRNEK MARKET", 1000)
+    assert fake.sent_parts < len(fake.text) / 12 / 3
+
+
+def test_early_finish_reads_common_layouts():
+    # Ad, oran ve tutar ayrı satırlarda; başlık, barkod ve KDV tutarı ürün değildir
+    assert _early([
+        "ÖRNEK SOK. NO 5", "Fiş No: 0026", "##8690709066500##", "ÇÖP TORBASI", "%18", "*10,95",
+        "0,644 kg x 14,95", "KABAK 25", "%1", "*9,63", "KDV", "*1,82", "TOPLAM", "*20,58",
+    ]) == [("ÇÖP TORBASI", 1, 1095), ("KABAK 25", 0.644, 963)]
+    assert _early(["2 AD x 11,95 TL/AD", "** HAVLU %8 *23,90", "TOP *23,90"]) == [
+        ("HAVLU", 2, 2390)
+    ]
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["SÜT %1 *34,50"],  # TOPLAM henüz gelmedi
+        ["SÜT %1 *34,50", "TOPLAM"],  # toplamın tutarı henüz gelmedi
+        ["SÜT %1 *34,50", "TOPLAM *44,50"],  # ürünler toplamı tutmuyor
+        ["MENÜ %10 *50,00", "INDIRIM *5,00-", "TOPLAM *45,00"],  # indirim
+        ["PATATESLİ MENÜ", "M PM %10 *55,00", "TOPLAM *55,00"],  # ad bölünmüş
+        ["YEMEK 38 *140,00", "TOPLAM *140,00"],  # %8 yerine 38 okunmuş
+        ["0,630 KG X 61,90 %1 *39,00", "TOPLAM *39,00"],  # ürünün adı yok
+    ],
+)
+def test_early_finish_waits_when_unsure(lines):
+    assert early_receipt(None, lines) is None
+
+
+def test_warm_up_loads_the_model_with_the_same_context():
+    fake = FakeOllama(SIMPLE)
+    fake.reader.warm_up()
+    fake.reader.read(photo())
+    load, chat = (json.loads(r.content) for r in fake.requests)
+    assert fake.requests[0].url.path == "/api/generate" and "prompt" not in load
+    assert load["model"] == chat["model"] and load["keep_alive"] == chat["keep_alive"]
+    assert load["options"]["num_ctx"] == chat["options"]["num_ctx"]
+
+    def down(request):
+        raise httpx.ConnectError("kapalı")
+
+    OllamaReader(MODEL, "http://127.0.0.1:1", transport=httpx.MockTransport(down)).warm_up()
+
+
 # ----------------------------------------------------------------- uç noktalar
 
 
@@ -337,9 +399,11 @@ def _post(api, user, params=None):
 
 def test_status_tells_where_the_photo_goes(api, use_reader):
     auth = api.auth(api.register())
-    use_reader(FakeOllama(SIMPLE).reader)
+    fake = FakeOllama(SIMPLE)
+    use_reader(fake.reader)
     status = api.client.get("/receipts/ai", headers=auth).json()
     assert status == {"enabled": True, "provider": "server"}
+    assert fake.requests[-1].url.path == "/api/generate"  # model önceden yüklenir
     use_reader(FakeOllama(SIMPLE, models=()).reader)  # model yok: seçenek gizlenir
     status = api.client.get("/receipts/ai", headers=auth).json()
     assert status == {"enabled": False, "provider": None}
