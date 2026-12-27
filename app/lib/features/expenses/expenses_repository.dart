@@ -31,6 +31,15 @@ class ExpensesRepository {
         return ExpenseDetail.fromJson(r.data!);
       });
 
+  Future<ExpenseDetail> update(String groupId, String expenseId, NewExpense expense) =>
+      apiCall(() async {
+        final r = await _dio.put<Map<String, dynamic>>(
+          '/groups/$groupId/expenses/$expenseId',
+          data: expense.toJson(),
+        );
+        return ExpenseDetail.fromJson(r.data!);
+      });
+
   Future<void> delete(String groupId, String expenseId) => apiCall(() async {
         await _dio.delete<void>('/groups/$groupId/expenses/$expenseId');
       });

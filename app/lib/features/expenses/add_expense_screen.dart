@@ -14,7 +14,7 @@ import 'expense_models.dart';
 import 'expenses_repository.dart';
 import 'split.dart';
 
-/// Harcama ekleme. Paylar yazarken anında önizlenir (Dart bölüşme motoru);
+/// Harcama ekleme ve düzenleme formu. Paylar yazarken anında önizlenir (Dart bölüşme motoru);
 /// kayıt sırasında sunucu aynı hesabı kendisi yeniden yapar.
 ///
 /// [receipt] verilirse (fiş tarama/yapıştırma) form ürün bazında doldurulmuş açılır.
@@ -39,6 +39,30 @@ class AddExpenseScreen extends ConsumerWidget {
         ),
       _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
     };
+  }
+}
+
+/// Kayıtlı harcamayı aynı formda, dolu olarak açar. Kaydedilince `true` ile kapanır.
+class EditExpenseScreen extends ConsumerWidget {
+  const EditExpenseScreen({super.key, required this.groupId, required this.expenseId});
+
+  final String groupId;
+  final String expenseId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final group = ref.watch(groupDetailProvider(groupId));
+    final expense = ref.watch(expenseDetailProvider((groupId: groupId, expenseId: expenseId)));
+    final me = ref.watch(authControllerProvider).value;
+    final error = group.error ?? expense.error;
+    if (error != null) {
+      return Scaffold(appBar: AppBar(), body: Center(child: Text(error.toString())));
+    }
+    final (g, e) = (group.value, expense.value);
+    if (g == null || e == null || me == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    return _ExpenseForm(group: g, meId: me.id, expense: e);
   }
 }
 
@@ -74,10 +98,13 @@ class _Preview {
 }
 
 class _ExpenseForm extends ConsumerStatefulWidget {
-  const _ExpenseForm({required this.group, required this.meId, this.receipt});
+  const _ExpenseForm({required this.group, required this.meId, this.receipt, this.expense});
 
   final GroupDetail group;
   final ParsedReceipt? receipt;
+
+  /// Doluysa yeni kayıt yerine bu harcama düzenlenir.
+  final ExpenseDetail? expense;
   final String meId;
 
   @override
@@ -96,6 +123,12 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
   late final Map<String, int> _weights;
   SplitType _type = SplitType.equal;
   ExpenseCategory _category = ExpenseCategory.other;
+
+  /// Boşsa bugün.
+  DateTime? _spentOn;
+
+  /// Düzenlenen harcamanın oranları paylarından bulunamadı.
+  bool _ratioLost = false;
   bool _repeat = false;
   int _repeatDay = DateTime.now().day;
   bool _saving = false;
@@ -103,7 +136,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
   String? _saveError;
 
   /// Ürün bazında bölüşmede kalemler her ay değişir; tekrar yalnızca sabit tutarlarda sunulur.
-  bool get _repeats => _repeat && _type != SplitType.itemized;
+  bool get _repeats => widget.expense == null && _repeat && _type != SplitType.itemized;
 
   List<GroupMember> get _members => widget.group.members;
 
@@ -115,6 +148,10 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     _equalPeople = ids.toSet();
     _weights = {for (final id in ids) id: 1};
 
+    if (widget.expense case final e?) {
+      _fillFrom(e, ids);
+      return;
+    }
     final r = widget.receipt;
     if (r == null) {
       _items.add(_ItemDraft());
@@ -133,6 +170,36 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     if (_items.isEmpty) _items.add(_ItemDraft());
     if (r.discountKurus > 0) _discount.text = formatKurus(r.discountKurus);
     if (r.serviceKurus > 0) _service.text = formatKurus(r.serviceKurus);
+  }
+
+  void _fillFrom(ExpenseDetail e, List<String> ids) {
+    _title.text = e.title;
+    _type = e.splitType;
+    _category = e.category;
+    _payerId = e.payer.userId;
+    _spentOn = e.spentOn;
+    if (e.splitType == SplitType.itemized) {
+      for (final i in e.items) {
+        _items.add(
+          _ItemDraft(name: i.name, amount: formatKurus(i.lineTotalKurus), qty: i.qty)
+            ..people.addAll(i.assignees.map((p) => p.userId)),
+        );
+      }
+      if (e.discountKurus > 0) _discount.text = formatKurus(e.discountKurus);
+      if (e.serviceKurus > 0) _service.text = formatKurus(e.serviceKurus);
+      return;
+    }
+    _items.add(_ItemDraft());
+    _amount.text = formatKurus(e.totalKurus);
+    final shares = {for (final s in e.shares) s.person.userId: s.amountKurus};
+    _equalPeople.retainAll(shares.keys);
+    if (e.splitType == SplitType.ratio) {
+      final ratio = ratioFromShares(shares);
+      _ratioLost = ratio == null;
+      for (final id in ids) {
+        _weights[id] = ratio?[id] ?? (shares.containsKey(id) ? 1 : 0);
+      }
+    }
   }
 
   @override
@@ -218,6 +285,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
         discountKurus: _optionalAmount(_discount)!,
         serviceKurus: _optionalAmount(_service)!,
         category: _category,
+        spentOn: _spentOn,
       );
     }
     return NewExpense.simple(
@@ -226,6 +294,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
       splitType: _type,
       amountKurus: p.total!,
       category: _category,
+      spentOn: _repeats ? null : _spentOn,
       participants: {
         for (final id in p.shares!.keys) id: _type == SplitType.ratio ? _weights[id]! : 1,
       },
@@ -238,7 +307,9 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
       _saveError = null;
     });
     try {
-      if (_repeats) {
+      if (widget.expense case final e?) {
+        await ref.read(expensesRepositoryProvider).update(widget.group.id, e.id, _build(p));
+      } else if (_repeats) {
         await ref
             .read(recurringRepositoryProvider)
             .create(widget.group.id, _build(p), dayOfMonth: _repeatDay);
@@ -258,6 +329,43 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
 
   void _changed([Object? _]) => setState(() {});
 
+  static DateTime _today() => DateUtils.dateOnly(DateTime.now());
+
+  Future<void> _pickDate() async {
+    final today = _today();
+    final current = _spentOn ?? today;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: DateTime(2000), // sunucudaki alt sınır
+      lastDate: current.isAfter(today) ? current : today,
+      helpText: 'Harcama tarihi',
+    );
+    if (picked == null || !mounted) return;
+    // Yeni harcamada bugün boş gönderilir: günü sunucu yazar
+    final isDefault = widget.expense == null && picked == today;
+    setState(() => _spentOn = isDefault ? null : picked);
+  }
+
+  Widget _dateField() {
+    final day = _spentOn ?? _today();
+    return InkWell(
+      borderRadius: BorderRadius.circular(4),
+      onTap: _pickDate,
+      child: InputDecorator(
+        decoration: const InputDecoration(
+          labelText: 'Tarih',
+          suffixIcon: Icon(Icons.calendar_today_outlined),
+          border: OutlineInputBorder(),
+        ),
+        child: Text(
+          day == _today() ? 'Bugün' : formatDate(day),
+          style: Theme.of(context).textTheme.bodyLarge,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -271,10 +379,21 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
         preview.ok && titleOk && !_saving && (mismatch == null || _acceptMismatch);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Harcama ekle')),
+      appBar: AppBar(
+        title: Text(widget.expense == null ? 'Harcama ekle' : 'Harcamayı düzenle'),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
+          if (widget.expense?.recurring ?? false)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Text(
+                'Bu kayıt düzenli bir harcamadan geldi. Değişiklik yalnızca bu kaydı etkiler, '
+                'sonraki aylar aynı kalır.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
           TextField(
             controller: _title,
             textCapitalization: TextCapitalization.sentences,
@@ -320,6 +439,8 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
             ],
             onChanged: (v) => setState(() => _payerId = v!),
           ),
+          // Düzenli harcamanın gününü aşağıdaki ayın günü belirler
+          if (!_repeats) ...[const SizedBox(height: 16), _dateField()],
           const SizedBox(height: 16),
           SegmentedButton<SplitType>(
             segments: [
@@ -351,9 +472,13 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
                   : 'Oranları ayarla (0 = katılmıyor)',
               style: theme.textTheme.titleSmall,
             ),
+            if (_ratioLost && _type == SplitType.ratio)
+              Text(
+                'Eski oranlar bulunamadı; oranları yeniden ayarla.',
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
             for (final m in _members) _personRow(m, preview),
-            const SizedBox(height: 8),
-            ..._repeatFields(),
+            if (widget.expense == null) ...[const SizedBox(height: 8), ..._repeatFields()],
           ],
           const SizedBox(height: 16),
           if (receiptTotal != null && preview.ok) ...[

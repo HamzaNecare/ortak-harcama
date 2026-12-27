@@ -4,6 +4,7 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from app.core.clock import today
 from app.models.enums import ExpenseCategory, SplitType
 
 MAX_KURUS = 10**10  # 100 milyon TL — tek harcama için üst sınır
@@ -38,7 +39,7 @@ class ItemIn(BaseModel):
 
 
 class ExpenseCreate(BaseModel):
-    """Harcama girişi.
+    """Harcama girişi; düzenlemede de aynı gövde bütünüyle gönderilir.
 
     EQUAL / RATIO: `amount_kurus` + `participants`.
     ITEMIZED: `items` (+ isteğe bağlı `discount_kurus`, `service_kurus`); toplamı sunucu hesaplar.
@@ -48,6 +49,8 @@ class ExpenseCreate(BaseModel):
     payer_id: uuid.UUID
     split_type: SplitType
     category: ExpenseCategory = ExpenseCategory.OTHER
+    # Boşsa: yeni harcamada bugün, düzenlemede eski gün
+    spent_on: Annotated[date, Field(ge=date(2000, 1, 1))] | None = None
     amount_kurus: Annotated[int, Field(gt=0, le=MAX_KURUS)] | None = None
     participants: list[ShareIn] = Field(default_factory=list, max_length=50)
     items: list[ItemIn] = Field(default_factory=list, max_length=200)
@@ -56,6 +59,8 @@ class ExpenseCreate(BaseModel):
 
     @model_validator(mode="after")
     def _check(self) -> Self:
+        if self.spent_on is not None and self.spent_on > today():
+            raise ValueError("Harcama tarihi ileri bir gün olamaz")
         if self.split_type is SplitType.ITEMIZED:
             if not self.items:
                 raise ValueError("Ürün bazında bölüşmede en az bir kalem olmalı")

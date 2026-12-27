@@ -61,3 +61,8 @@ String formatDate(DateTime dt) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${two(l.day)}.${two(l.month)}.${l.year}';
 }
+
+/// Sunucunun beklediği gün: `2026-11-16`.
+String isoDate(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-'
+    '${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

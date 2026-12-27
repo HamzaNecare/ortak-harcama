@@ -98,7 +98,7 @@ void main() {
       expect(find.text('Kurucu'), findsOneWidget);
 
       // Geri dönünce liste güncellenmiş olmalı
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Geri'));
       await tester.pumpAndSettle();
       expect(find.text('Kapadokya Gezisi'), findsOneWidget);
       expect(find.text('1 üye'), findsOneWidget);
@@ -136,7 +136,7 @@ void main() {
       await tester.tap(find.text('Oluştur'));
       await tester.pumpAndSettle();
       expect(find.text('Üyeler (1)'), findsOneWidget);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Geri'));
       await tester.pumpAndSettle();
 
       // Bu sırada başka biri gruba katılıyor (sunucu tarafında)

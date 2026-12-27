@@ -172,7 +172,9 @@ cd app && flutter test
   Motor davranışı bilerek değiştirilirse vektörler yeniden üretilir:
   `cd backend && .venv/Scripts/python scripts/gen_split_vectors.py`
 - **Harcama tarihi:** özet `spent_on` (Türkiye takvimine göre gün) üzerinden hesaplanır, `created_at` üzerinden değil;
-  geç eklenen düzenli bir gider kendi ayında görünür.
+  geç eklenen düzenli bir gider kendi ayında görünür. Gelecek bir gün seçilemez.
+- **Harcama düzenleme:** `PUT` harcamanın tamamını değiştirir, paylar baştan hesaplanır. Tarih gönderilmezse eski gün kalır.
+  Oranlar saklanmaz; form onları kayıtlı paylardan geri bulur (`ratioFromShares`).
 - **Düzenli harcamalar:** sunucu süreci açılışta ve saatte bir günü gelenleri ekler
   ([recurring.py](backend/app/services/recurring.py)); `UNIQUE(recurring_id, spent_on)` aynı ayın iki kez eklenmesini engeller.
 - **Harcama tahmini:** her istekte hesaplanır, saklanmaz ([forecast.py](backend/app/api/forecast.py)).

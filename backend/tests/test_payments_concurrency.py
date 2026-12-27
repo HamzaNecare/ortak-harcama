@@ -14,8 +14,10 @@ import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.api.expenses import update_expense
 from app.models import (
     Expense,
+    ExpenseItem,
     ExpenseShare,
     Group,
     GroupMember,
@@ -27,6 +29,7 @@ from app.models import (
 )
 from app.models.enums import ExpenseCategory, MemberRole, PaymentStatus, SplitType
 from app.payments.provider import SimulatedBank
+from app.schemas.expense import ExpenseCreate
 from app.services.payments import PaymentError, create_payment, process_event
 from app.services.recurring import run_due
 
@@ -187,3 +190,36 @@ def test_due_recurring_expense_added_once(world):
         days = s.scalars(select(Expense.spent_on).where(Expense.recurring_id == rule.id)).all()
         assert sorted(days) == [date(2020, 1, 1), date(2020, 2, 1)]
         assert s.get(RecurringExpense, rule.id).next_on == date(2020, 3, 1)
+
+
+def test_concurrent_edits_do_not_mix(world):
+    """Aynı harcamayı aynı anda düzenleyenlerin kalemleri ve payları birbirine karışmaz.
+
+    Başlık ve toplam bilerek aynı: harcama satırı değişmeyince UPDATE'in örtük kilidi oluşmaz.
+    """
+    make, gid, ids = world
+    with make() as s:
+        expense_id = s.scalar(select(Expense.id).where(Expense.group_id == gid))
+    counter = iter(range(1, THREADS + 1))
+    lock = threading.Lock()
+
+    def edit(s):
+        with lock:
+            n = next(counter)
+        person = ids["can"] if n % 2 else ids["ece"]
+        body = ExpenseCreate(
+            title="Market", payer_id=ids["ayse"], split_type=SplitType.ITEMIZED,
+            items=[{"name": f"Kalem {n}", "line_total_kurus": 30000,
+                    "assignees": [{"user_id": person}]}],
+        )
+        return update_expense(gid, expense_id, body, s.get(User, ids["ayse"]), s)
+
+    results = _race(make, edit)
+    assert all(r is not None for r in results)  # hiçbiri hata vermedi
+    with make() as s:
+        items = s.scalars(select(ExpenseItem).where(ExpenseItem.expense_id == expense_id)).all()
+        shares = s.scalars(select(ExpenseShare).where(ExpenseShare.expense_id == expense_id)).all()
+        assert len(items) == 1
+        n = int(items[0].name.split()[1])
+        winner = ids["can"] if n % 2 else ids["ece"]
+        assert [(x.user_id, x.share_kurus) for x in shares] == [(winner, 30000)]

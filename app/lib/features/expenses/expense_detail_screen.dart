@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/money.dart';
 import '../auth/auth_controller.dart';
+import '../balances/balances.dart';
 import '../groups/group_models.dart';
 import '../groups/groups_repository.dart';
 import 'expense_models.dart';
@@ -16,12 +17,19 @@ class ExpenseDetailScreen extends ConsumerWidget {
   final String groupId;
   final String expenseId;
 
-  /// Silme düğmesi yalnızca izinliyse gösterilir (sunucu yine de kendisi denetler).
-  bool _canDelete(ExpenseDetail e, String? meId, GroupDetail? group) {
+  /// Düzenle ve sil düğmeleri yalnızca izinliyse gösterilir (sunucu yine de kendisi denetler).
+  bool _canChange(ExpenseDetail e, String? meId, GroupDetail? group) {
     if (meId == null) return false;
     if (e.createdBy.userId == meId) return true;
     return group?.members.any((m) => m.userId == meId && m.role == MemberRole.owner) ??
         false;
+  }
+
+  Future<void> _edit(BuildContext context, WidgetRef ref) async {
+    final saved = await context.push<bool>('/groups/$groupId/expenses/$expenseId/edit');
+    if (saved != true || !context.mounted) return;
+    ref.invalidate(expenseDetailProvider((groupId: groupId, expenseId: expenseId)));
+    refreshGroupMoney(ref, groupId); // alttaki grup ekranı da yenilensin
   }
 
   Future<void> _delete(BuildContext context, WidgetRef ref, ExpenseDetail e) async {
@@ -58,12 +66,18 @@ class ExpenseDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(expense?.title ?? 'Harcama'),
         actions: [
-          if (expense != null && _canDelete(expense, meId, group))
+          if (expense != null && _canChange(expense, meId, group)) ...[
+            IconButton(
+              tooltip: 'Harcamayı düzenle',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => _edit(context, ref),
+            ),
             IconButton(
               tooltip: 'Harcamayı sil',
               icon: const Icon(Icons.delete_outline),
               onPressed: () => _delete(context, ref, expense),
             ),
+          ],
         ],
       ),
       body: switch (detail) {

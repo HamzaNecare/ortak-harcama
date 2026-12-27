@@ -570,7 +570,7 @@ SUS = 2{,}5 \left[ \sum_{m \in \lbrace 1,3,5,7,9 \rbrace} (x_m - 1) + \sum_{m \i
 
 ## 4.1. Geliştirilen Uygulama
 
-Uygulamada giriş ve kayıt, grup listesi, grup ayrıntısı, harcama ekleme ve fiş taslağını düzeltme, harcama ayrıntısı, harcama özeti, düzenli harcamalar, davet onayı, borç-alacak, ödeme başlatma ve ödeme durumu ekranları bulunmaktadır. Sunucu 25 uç noktadan oluşan bir REST API sunmaktadır (EK 1).
+Uygulamada giriş ve kayıt, grup listesi, grup ayrıntısı, harcama ekleme ve düzenleme, fiş taslağını düzeltme, harcama ayrıntısı, harcama özeti, düzenli harcamalar, davet onayı, borç-alacak, ödeme başlatma ve ödeme durumu ekranları bulunmaktadır. Harcama eklenirken geçmiş bir gün seçilebilir; kayıtlı bir harcamayı yalnızca ekleyen kişi ya da grup kurucusu değiştirebilir. Sunucu 26 uç noktadan oluşan bir REST API sunmaktadır (EK 1).
 
 Harcama özetinde bir ayın toplamı, kategorilere dağılımı ve son aylardaki gidişi gösterilmekte; kullanıcı grubun toplamı ile kendi payı arasında geçiş yapabilmektedir. Kategori kullanıcı tarafından seçilmekte, özet saklanmayıp her istekte harcama kayıtlarından hesaplanmaktadır. Özet ekranının başında, kullanıcının bu haftaki payının tahmini, şimdiye kadar harcadığı tutar, son haftalardaki ortalaması ve grubun tahmini toplamı gösterilmektedir.
 
@@ -758,14 +758,11 @@ Göreli hataların 1'in üzerinde olması, hatanın kişinin kendi ortalamasınd
 
 | Bileşen | Test sayısı | Durum |
 |---|---:|---|
-| Sunucu (yapay zekâ öncesi sürüm, PostgreSQL 16) | 86 | Tamamı geçti (GitHub Actions, 7 Aralık 2026) |
-| Sunucu: yapay zekâ ile okuma | 72 | Tamamı geçti (geçici SQLite veri tabanı ve sahte model yanıtları) |
-| Sunucu: harcama özeti ve düzenli harcamalar | 43 | Tamamı geçti (geçici SQLite veri tabanı) |
-| Sunucu: harcama tahmini | 9 | Tamamı geçti (geçici SQLite veri tabanı) |
+| Sunucu (PostgreSQL 16) | 231 | Tamamı geçti (yerel bilgisayar, 27 Aralık 2026) |
 | Fiş ayrıştırıcı | 63 | Tamamı geçti |
-| Mobil uygulama | 75 | Tamamı geçti |
+| Mobil uygulama | 79 | Tamamı geçti |
 
-[DOLDURULACAK: son sürümde bütün sunucu testlerinin PostgreSQL üzerindeki sonucu; düzenli harcamaların 20 eşzamanlı süreçle denendiği test yalnızca PostgreSQL'de anlamlıdır ve henüz çalıştırılmamıştır]
+Sunucu testlerinde yapay zekâ modelinin yerine sahte yanıtlar kullanılmıştır. Düzenli harcamanın 20 eşzamanlı süreçte yalnızca bir kez eklendiği ve aynı harcamayı aynı anda düzenleyen 20 isteğin kalemlerinin birbirine karışmadığı da PostgreSQL üzerinde doğrulanmıştır.
 
 Güvenlik testlerinde; grup üyesi olmayan kullanıcıların grup, harcama, bakiye ve ödeme kayıtlarına erişemediği, art arda şifre ve davet kodu denemelerinin engellendiği, geçersiz imzalı banka bildirimlerinin reddedildiği ve sunucunun üretim ortamında varsayılan anahtarlarla açılmadığı doğrulanmıştır. Denetim listesinin tamamı proje deposundaki `docs/guvenlik.md` dosyasındadır. Bağımsız bir sızma testi yapılmamıştır.
 
@@ -913,6 +910,7 @@ Zou, H., Hastie, T., 2005. Regularization and variable selection via the elastic
 | POST | `/groups/{id}/expenses` | Harcama ekleme |
 | GET | `/groups/{id}/expenses` | Harcama listesi |
 | GET | `/groups/{id}/expenses/{eid}` | Harcama ayrıntısı, kalemler ve paylar |
+| PUT | `/groups/{id}/expenses/{eid}` | Harcama düzenleme (ekleyen kişi ya da grup kurucusu) |
 | DELETE | `/groups/{id}/expenses/{eid}` | Harcama silme (ekleyen kişi ya da grup kurucusu) |
 | GET | `/groups/{id}/summary` | Aylık ve kategoriye göre harcama özeti |
 | GET | `/groups/{id}/forecast` | Bu haftanın tahmini: kendi payım ve grubun toplamı |

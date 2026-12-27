@@ -115,11 +115,28 @@ class FakeGroupsRepository implements GroupsRepository {
 /// Sunucuya gidecek isteği kaydeder; payları gerçek sunucu gibi hesaplar.
 class FakeExpensesRepository implements ExpensesRepository {
   final created = <NewExpense>[];
+  final updated = <NewExpense>[];
   final _details = <ExpenseDetail>[];
 
   @override
   Future<ExpenseDetail> create(String groupId, NewExpense e) async {
     created.add(e);
+    final d = _toDetail('e${_details.length + 1}', groupId, e, DateTime(2026, 11, 16));
+    _details.add(d);
+    return d;
+  }
+
+  @override
+  Future<ExpenseDetail> update(String groupId, String expenseId, NewExpense e) async {
+    updated.add(e);
+    final i = _details.indexWhere((d) => d.id == expenseId);
+    return _details[i] = _toDetail(expenseId, groupId, e, _details[i].spentOn);
+  }
+
+  static PersonRef _person(String id) =>
+      PersonRef(userId: id, name: id == testUser.id ? testUser.name : 'Can');
+
+  ExpenseDetail _toDetail(String id, String groupId, NewExpense e, DateTime defaultDay) {
     final Map<String, int> shares = switch (e.splitType) {
       SplitType.equal => splitEqual(e.amountKurus!, e.participants.keys.toList()),
       SplitType.ratio => splitRatio(e.amountKurus!, e.participants),
@@ -129,27 +146,32 @@ class FakeExpensesRepository implements ExpensesRepository {
           service: e.serviceKurus,
         ),
     };
-    final me = PersonRef(userId: testUser.id, name: testUser.name);
-    final d = ExpenseDetail(
-      id: 'e${_details.length + 1}',
+    return ExpenseDetail(
+      id: id,
       groupId: groupId,
       title: e.title,
       splitType: e.splitType,
       totalKurus: shares.values.fold(0, (s, v) => s + v),
       discountKurus: e.discountKurus,
       serviceKurus: e.serviceKurus,
-      payer: me,
-      createdBy: me,
-      spentOn: DateTime(2026, 11, 16),
+      payer: _person(e.payerId),
+      createdBy: _person(testUser.id),
+      spentOn: e.spentOn ?? defaultDay,
       category: e.category,
       shares: [
         for (final s in shares.entries)
-          ShareLine(person: PersonRef(userId: s.key, name: s.key), amountKurus: s.value),
+          ShareLine(person: _person(s.key), amountKurus: s.value),
       ],
-      items: const [],
+      items: [
+        for (final i in e.items)
+          ExpenseItemLine(
+            name: i.name,
+            qty: i.qty,
+            lineTotalKurus: i.lineTotalKurus,
+            assignees: i.people.map(_person).toList(),
+          ),
+      ],
     );
-    _details.add(d);
-    return d;
   }
 
   @override

@@ -85,7 +85,7 @@ void main() {
     expect(find.text('Başarılı'), findsOneWidget);
 
     // Grup ekranına dönünce bakiye tazelenmiş
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Geri'));
     await tester.pumpAndSettle();
     expect(find.text('Hesabın kapalı'), findsOneWidget);
     expect(find.text('Can kişisine öde'), findsNothing);
@@ -108,7 +108,7 @@ void main() {
     await _tapPay(tester);
     await tester.tap(find.text('Onayla'));
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Geri'));
     await tester.pumpAndSettle();
     expect(find.text('80,00 ₺ borçlusun'), findsOneWidget);
   });
@@ -184,7 +184,7 @@ void main() {
     await _tapPay(tester);
     await tester.tap(find.text('Reddet'));
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Geri'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Grubun tüm hesabı'));

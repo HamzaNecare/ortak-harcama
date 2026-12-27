@@ -1,3 +1,4 @@
+import '../../core/money.dart';
 import 'category.dart';
 
 enum SplitType {
@@ -156,7 +157,7 @@ class ExpenseDetail {
       );
 }
 
-/// Sunucuya gönderilecek yeni harcama.
+/// Sunucuya gönderilecek harcama (yeni ya da düzenlenmiş).
 class NewExpense {
   const NewExpense.simple({
     required this.title,
@@ -165,6 +166,7 @@ class NewExpense {
     required int this.amountKurus,
     required this.participants,
     this.category = ExpenseCategory.other,
+    this.spentOn,
   })  : items = const [],
         discountKurus = 0,
         serviceKurus = 0;
@@ -176,6 +178,7 @@ class NewExpense {
     this.discountKurus = 0,
     this.serviceKurus = 0,
     this.category = ExpenseCategory.other,
+    this.spentOn,
   })  : splitType = SplitType.itemized,
         amountKurus = null,
         participants = const {};
@@ -184,6 +187,9 @@ class NewExpense {
   final String payerId;
   final SplitType splitType;
   final ExpenseCategory category;
+
+  /// Boşsa sunucu yeni harcamada bugünü yazar, düzenlemede eski günü korur.
+  final DateTime? spentOn;
   final int? amountKurus;
 
   /// kullanıcı → ağırlık (Eşit'te hepsi 1)
@@ -197,6 +203,7 @@ class NewExpense {
         'payer_id': payerId,
         'split_type': splitType.api,
         'category': category.api,
+        if (spentOn != null) 'spent_on': isoDate(spentOn!),
         if (splitType != SplitType.itemized) ...{
           'amount_kurus': amountKurus,
           'participants': [

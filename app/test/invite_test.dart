@@ -103,7 +103,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Üyeler (2)'), findsOneWidget);
 
-    await tester.pageBack(); // geri → grup listesi, davet ekranı değil
+    await tester.tap(find.byTooltip('Geri')); // geri → grup listesi, davet ekranı değil
     await tester.pumpAndSettle();
     expect(find.text('Gruplarım'), findsOneWidget);
     expect(find.text('Ev'), findsOneWidget);

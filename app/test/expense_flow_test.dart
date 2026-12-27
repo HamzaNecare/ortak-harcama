@@ -1,11 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ortak_harcama/core/money.dart';
+import 'package:ortak_harcama/features/expenses/category.dart';
 import 'package:ortak_harcama/features/expenses/expense_models.dart';
 
 import 'fakes.dart';
 
-/// Davet koduyla "Ev" grubuna (Can + Ayşe) katılır ve harcama ekleme ekranını açar.
-Future<void> _openAddExpense(WidgetTester tester, FakeExpensesRepository repo) async {
+/// Davet koduyla "Ev" grubuna (Can + Ayşe) katılır; grup ekranı açık kalır.
+Future<void> _openGroup(WidgetTester tester, FakeExpensesRepository repo) async {
   tester.view.physicalSize = const Size(900, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -17,7 +19,10 @@ Future<void> _openAddExpense(WidgetTester tester, FakeExpensesRepository repo) a
   await tester.enterText(find.byType(TextField), 'K7M2QX9P');
   await tester.tap(find.text('Katıl'));
   await tester.pumpAndSettle();
+}
 
+Future<void> _openAddExpense(WidgetTester tester, FakeExpensesRepository repo) async {
+  await _openGroup(tester, repo);
   await tester.tap(find.text('Harcama ekle'));
   await tester.pumpAndSettle();
 }
@@ -135,5 +140,125 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.created.single.participants, {'u1': 2});
+  });
+
+  testWidgets('tarih: seçilmezse gönderilmez, takvimden geçmiş bir gün seçilebilir',
+      (tester) async {
+    final repo = FakeExpensesRepository();
+    await _openAddExpense(tester, repo);
+    await tester.enterText(_field('Açıklama'), 'Ekmek');
+    await tester.enterText(_field('Tutar'), '10');
+    expect(find.text('Bugün'), findsOneWidget);
+
+    // Vazgeçilirse bugün kalır; takvim Türkçedir
+    await tester.tap(find.text('Bugün'));
+    await tester.pumpAndSettle();
+    expect(find.text('Harcama tarihi'), findsOneWidget);
+    await tester.tap(find.text('İptal'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bugün'), findsOneWidget);
+
+    // Geçen ayın 15'i
+    await tester.tap(find.text('Bugün'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.chevron_left));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('15'));
+    await tester.tap(find.text('Tamam'));
+    await tester.pumpAndSettle();
+    final now = DateTime.now();
+    final expected = DateTime(now.year, now.month - 1, 15);
+    expect(find.text(formatDate(expected)), findsOneWidget);
+
+    await tester.tap(find.text('Kaydet · 10,00 ₺'));
+    await tester.pumpAndSettle();
+    expect(repo.created.single.spentOn, expected);
+    expect(repo.created.single.toJson()['spent_on'], isoDate(expected));
+
+    // Tarihe dokunulmayan harcamada günü sunucu belirler
+    await tester.tap(find.text('Harcama ekle'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_field('Açıklama'), 'Su');
+    await tester.enterText(_field('Tutar'), '5');
+    await tester.pump();
+    await tester.tap(find.text('Kaydet · 5,00 ₺'));
+    await tester.pumpAndSettle();
+    expect(repo.created.last.toJson().containsKey('spent_on'), isFalse);
+  });
+
+  testWidgets('düzenleme: ürün bazında harcama dolu açılır, değişiklik her yerde görünür',
+      (tester) async {
+    final repo = FakeExpensesRepository();
+    await repo.create(
+      'g-ev',
+      const NewExpense.itemized(
+        title: 'Yemek',
+        payerId: 'u2',
+        items: [
+          (name: 'Kebap', qty: 2, lineTotalKurus: 125000, people: {'u2'}),
+          (name: 'Salata', qty: 1, lineTotalKurus: 9000, people: {'u1', 'u2'}),
+        ],
+        discountKurus: 1000,
+        category: ExpenseCategory.dining,
+      ),
+    );
+    await _openGroup(tester, repo);
+    await tester.tap(find.text('Yemek'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Harcamayı düzenle'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Harcamayı düzenle'), findsOneWidget);
+    expect(find.text('16.11.2026'), findsOneWidget);
+    expect(find.text('Her ay tekrarla'), findsNothing);
+
+    // Hiçbir şey değişmeden kaydedilirse aynı harcama gönderilir
+    await tester.tap(find.text('Kaydet · 1.330,00 ₺'));
+    await tester.pumpAndSettle();
+    expect(repo.updated.single.toJson(), {
+      ...repo.created.single.toJson(),
+      'spent_on': '2026-11-16',
+    });
+
+    // Şimdi ad ve tutar değişsin
+    await tester.tap(find.byTooltip('Harcamayı düzenle'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_field('Açıklama'), 'Akşam yemeği');
+    await tester.enterText(find.widgetWithText(TextField, 'Tutar').first, '100');
+    await tester.pump();
+    await tester.tap(find.text('Kaydet · 180,00 ₺'));
+    await tester.pumpAndSettle();
+    expect(find.text('Akşam yemeği'), findsOneWidget); // ayrıntı ekranı yenilendi
+    expect(find.text('180,00 ₺'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Geri'));
+    await tester.pumpAndSettle();
+    expect(find.text('Akşam yemeği'), findsOneWidget); // grup listesi de yenilendi
+    expect(repo.created, hasLength(1));
+  });
+
+  testWidgets('düzenleme: oransal harcamanın oranları paylarından geri gelir', (tester) async {
+    final repo = FakeExpensesRepository();
+    await repo.create(
+      'g-ev',
+      const NewExpense.simple(
+        title: 'Kira',
+        payerId: 'u1',
+        splitType: SplitType.ratio,
+        amountKurus: 100000,
+        participants: {'u1': 2, 'u2': 1},
+      ),
+    );
+    await _openGroup(tester, repo);
+    await tester.tap(find.text('Kira'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Harcamayı düzenle'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_field('Tutar'), '300');
+    await tester.pump();
+    expect(find.text('200,00 ₺'), findsWidgets);
+    await tester.tap(find.text('Kaydet · 300,00 ₺'));
+    await tester.pumpAndSettle();
+    expect(repo.updated.single.participants, {'u1': 2, 'u2': 1});
   });
 }

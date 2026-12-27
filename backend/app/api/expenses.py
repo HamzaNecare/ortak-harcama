@@ -1,10 +1,12 @@
 import uuid
 
 from fastapi import APIRouter, HTTPException, Response, status
-from sqlalchemy import and_, select
+from sqlalchemy import and_, delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from app.api.deps import CurrentUser
+from app.core.clock import today
 from app.core.db import DbSession
 from app.models import (
     Expense,
@@ -51,10 +53,26 @@ def _compute_shares(body: ExpenseCreate) -> tuple[int, dict[uuid.UUID, int]]:
     raise AssertionError(body.split_type)
 
 
-def _get_expense(db: Session, group_id: uuid.UUID, expense_id: uuid.UUID) -> Expense:
-    expense = db.get(Expense, expense_id)
+def _get_expense(
+    db: Session, group_id: uuid.UUID, expense_id: uuid.UUID, *, lock: bool = False
+) -> Expense:
+    expense = db.get(Expense, expense_id, with_for_update=lock, populate_existing=lock)
     if expense is None or expense.group_id != group_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, _EXPENSE_NOT_FOUND)
+    return expense
+
+
+def _get_own_expense(
+    db: Session, group_id: uuid.UUID, expense_id: uuid.UUID, user_id: uuid.UUID, verb: str
+) -> Expense:
+    """Değiştirmek için kilitlenmiş harcama; yalnızca ekleyen kişi ya da grup kurucusu alabilir."""
+    membership = require_membership(db, group_id, user_id)
+    expense = _get_expense(db, group_id, expense_id, lock=True)
+    if expense.created_by != user_id and membership.role is not MemberRole.OWNER:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            f"Bu harcamayı yalnızca ekleyen kişi veya grup kurucusu {verb}",
+        )
     return expense
 
 
@@ -119,17 +137,14 @@ def _detail(db: Session, expense: Expense) -> ExpenseDetail:
     )
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
-def create_expense(
-    group_id: uuid.UUID, body: ExpenseCreate, user: CurrentUser, db: DbSession
-) -> ExpenseDetail:
-    require_membership(db, group_id, user.id)
-    members = member_names(db, group_id)
-
+def _validated_shares(
+    db: Session, group_id: uuid.UUID, body: ExpenseCreate
+) -> tuple[int, dict[uuid.UUID, int]]:
+    """Kişilerin üyeliğini denetler ve payları hesaplar: (toplam, kişi → pay)."""
     referenced = {body.payer_id}
     referenced |= {p.user_id for p in body.participants}
     referenced |= {a.user_id for i in body.items for a in i.assignees}
-    if not referenced <= members.keys():
+    if not referenced <= member_names(db, group_id).keys():
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Grup üyesi olmayan bir kişi seçildi"
         )
@@ -143,21 +158,25 @@ def create_expense(
     # Temel değişmez — asla ihlal edilmemeli; edilirse kayıt yapılmaz
     if sum(shares.values()) != total:
         raise RuntimeError("Paylar toplamı harcama tutarına eşit değil")
+    return total, shares
 
-    expense = Expense(
-        group_id=group_id,
-        payer_id=body.payer_id,
-        created_by=user.id,
-        title=body.title,
-        total_kurus=total,
-        discount_kurus=body.discount_kurus,
-        service_kurus=body.service_kurus,
-        split_type=body.split_type,
-        category=body.category,
-    )
-    db.add(expense)
-    db.flush()
 
+def _apply(expense: Expense, body: ExpenseCreate, total: int) -> None:
+    expense.payer_id = body.payer_id
+    expense.title = body.title
+    expense.total_kurus = total
+    expense.discount_kurus = body.discount_kurus
+    expense.service_kurus = body.service_kurus
+    expense.split_type = body.split_type
+    expense.category = body.category
+    if body.spent_on is not None:
+        expense.spent_on = body.spent_on
+
+
+def _add_lines(
+    db: Session, expense: Expense, body: ExpenseCreate, shares: dict[uuid.UUID, int]
+) -> None:
+    """Kalemleri, kimlerin paylaştığını ve nihai payları ekler."""
     for position, item_in in enumerate(body.items):
         qty = round(item_in.qty, 3)
         item = ExpenseItem(
@@ -183,6 +202,19 @@ def create_expense(
         ExpenseShare(expense_id=expense.id, user_id=uid, share_kurus=amount)
         for uid, amount in shares.items()
     )
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_expense(
+    group_id: uuid.UUID, body: ExpenseCreate, user: CurrentUser, db: DbSession
+) -> ExpenseDetail:
+    require_membership(db, group_id, user.id)
+    total, shares = _validated_shares(db, group_id, body)
+    expense = Expense(group_id=group_id, created_by=user.id, spent_on=today())
+    _apply(expense, body, total)
+    db.add(expense)
+    db.flush()
+    _add_lines(db, expense, body, shares)
     db.commit()
     return _detail(db, expense)
 
@@ -226,17 +258,42 @@ def get_expense(
     return _detail(db, _get_expense(db, group_id, expense_id))
 
 
+@router.put("/{expense_id}")
+def update_expense(
+    group_id: uuid.UUID,
+    expense_id: uuid.UUID,
+    body: ExpenseCreate,
+    user: CurrentUser,
+    db: DbSession,
+) -> ExpenseDetail:
+    """Harcamayı bütünüyle değiştirir. Ekleyen kişi ve düzenli harcama bağı aynı kalır.
+
+    Satır kilidi, aynı anda gelen iki düzenlemenin kalemlerini ve paylarını karıştırmasını önler.
+    """
+    expense = _get_own_expense(db, group_id, expense_id, user.id, "düzenleyebilir")
+    total, shares = _validated_shares(db, group_id, body)
+    _apply(expense, body, total)
+    try:
+        db.flush()
+    except IntegrityError:  # uq_expenses_recurring_day
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Bu düzenli harcamanın seçilen günde zaten bir kaydı var"
+        ) from None
+    # Kalem atamaları veritabanında CASCADE ile silinir
+    db.execute(delete(ExpenseItem).where(ExpenseItem.expense_id == expense.id))
+    db.execute(delete(ExpenseShare).where(ExpenseShare.expense_id == expense.id))
+    db.expire_all()
+    _add_lines(db, expense, body, shares)
+    db.commit()
+    return _detail(db, expense)
+
+
 @router.delete("/{expense_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_expense(
     group_id: uuid.UUID, expense_id: uuid.UUID, user: CurrentUser, db: DbSession
 ) -> Response:
-    membership = require_membership(db, group_id, user.id)
-    expense = _get_expense(db, group_id, expense_id)
-    if expense.created_by != user.id and membership.role is not MemberRole.OWNER:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN,
-            "Bu harcamayı yalnızca ekleyen kişi veya grup kurucusu silebilir",
-        )
+    expense = _get_own_expense(db, group_id, expense_id, user.id, "silebilir")
     db.delete(expense)  # kalemler, atamalar ve paylar veritabanında CASCADE ile silinir
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

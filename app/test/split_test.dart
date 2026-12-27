@@ -48,4 +48,25 @@ void main() {
       expect(actual, _ints(c['expected']), reason: 'vektör #$i (${c['type']})');
     }
   });
+
+  test('kayıtlı paylardan oranlar geri bulunur', () {
+    // Formda seçilebilen oranlar: en sade hâli bulunur ve aynı payları verir
+    for (final amount in [99, 1000, 33333, 1500000]) {
+      for (var a = 1; a <= 20; a++) {
+        for (var b = 1; b <= 20; b++) {
+          final shares = splitRatio(amount, {'a': a, 'b': b, 'c': 3});
+          final found = ratioFromShares(shares);
+          expect(found, isNotNull, reason: '$amount → $a:$b:3');
+          expect(splitRatio(amount, found!), shares);
+          if (amount == 1500000) {
+            final g = a.gcd(b).gcd(3);
+            expect(found, {'a': a ~/ g, 'b': b ~/ g, 'c': 3 ~/ g});
+          }
+        }
+      }
+    }
+    expect(ratioFromShares({'a': 1, 'b': 0}), isNull); // 1 kuruş bölünemez
+    expect(ratioFromShares({'a': 99900, 'b': 100}), isNull); // 999:1 formda seçilemez
+    expect(ratioFromShares({}), isNull);
+  });
 }

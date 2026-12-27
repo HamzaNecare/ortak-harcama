@@ -96,6 +96,15 @@ final routerProvider = Provider<GoRouter>((ref) {
               groupId: state.pathParameters['id']!,
               expenseId: state.pathParameters['eid']!,
             ),
+            routes: [
+              GoRoute(
+                path: 'edit',
+                builder: (_, state) => EditExpenseScreen(
+                  groupId: state.pathParameters['id']!,
+                  expenseId: state.pathParameters['eid']!,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -112,6 +121,10 @@ class OrtakHarcamaApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'Ortak Harcama',
       debugShowCheckedModeBanner: false,
+      // Takvim gibi hazır pencereler de Türkçe olsun
+      locale: const Locale('tr'),
+      supportedLocales: const [Locale('tr')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(colorSchemeSeed: seed, useMaterial3: true),
       darkTheme: ThemeData(
         colorSchemeSeed: seed,

@@ -58,6 +58,20 @@ Map<String, int> splitEqual(int amount, List<String> people) {
 
 Map<String, int> splitRatio(int amount, Map<String, int> weights) => allocate(amount, weights);
 
+/// Kayıtlı paylardan, aynı payları kuruşu kuruşuna veren en sade oranlar
+/// (oranlar sunucuda saklanmaz). [maxWeight]'e kadar bulunamazsa `null`.
+Map<String, int>? ratioFromShares(Map<String, int> shares, {int maxWeight = 20}) {
+  final amount = shares.values.fold<int>(0, (s, v) => s + v);
+  if (amount <= 0) return null;
+  for (var sum = shares.length; sum <= shares.length * maxWeight; sum++) {
+    final weights = shares.map((k, v) => MapEntry(k, (v * sum / amount).round()));
+    if (weights.values.any((w) => w < 1 || w > maxWeight)) continue;
+    final again = splitRatio(amount, weights);
+    if (shares.entries.every((e) => again[e.key] == e.value)) return weights;
+  }
+  return null;
+}
+
 class SplitItem {
   const SplitItem(this.lineTotal, this.weights);
 
