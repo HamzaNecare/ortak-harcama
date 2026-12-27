@@ -33,10 +33,10 @@ Future<void> _pasteReceipt(
   await tester.pumpAndSettle();
 }
 
-FilledButton _saveButton(WidgetTester tester) => tester.widget<FilledButton>(
+IconButton _saveButton(WidgetTester tester) => tester.widget<IconButton>(
   find.ancestor(
-    of: find.textContaining('Kaydet'),
-    matching: find.byType(FilledButton),
+    of: find.byIcon(Icons.check),
+    matching: find.byType(IconButton),
   ),
 );
 
@@ -74,7 +74,7 @@ void main() {
       await tester.pump();
       expect(_saveButton(tester).onPressed, isNotNull);
 
-      await tester.tap(find.text('Kaydet · 25,00 ₺'));
+      await tester.tap(find.byTooltip('Kaydet'));
       await tester.pumpAndSettle();
       final sent = repo.created.single;
       expect(sent.splitType, SplitType.itemized);
@@ -85,6 +85,31 @@ void main() {
       ]);
     },
   );
+
+  testWidgets('açık formdaki fiş düğmesi aynı formu doldurur, yazılan ad kalır', (tester) async {
+    final repo = FakeExpensesRepository();
+    await _pasteReceipt(tester, repo, 'BAKKAL\nSU   10,00\nTOPLAM   10,00');
+    await tester.enterText(find.widgetWithText(TextField, 'Açıklama'), 'Piknik');
+    await tester.tap(find.byTooltip('Fişten doldur'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fiş metnini yapıştır'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)),
+      'MARKET\nEKMEK   15,00\nTOPLAM   15,00',
+    );
+    await tester.tap(find.text('Ayrıştır'));
+    await tester.pumpAndSettle();
+    expect(find.text('SU'), findsNothing);
+    expect(find.text('EKMEK'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilterChip, 'Can'));
+    await tester.pump();
+    expect(find.text('Fiş toplamıyla uyumlu (15,00 ₺)'), findsOneWidget);
+    await tester.tap(find.byTooltip('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(repo.created.single.title, 'Piknik');
+    expect(repo.created.single.items.single.name, 'EKMEK');
+  });
 
   testWidgets('fişteki adet görünür ve harcamayla gönderilir', (tester) async {
     final repo = FakeExpensesRepository();
@@ -98,7 +123,7 @@ void main() {
 
     await tester.tap(find.text('Atanmamış kalemleri herkese böl'));
     await tester.pump();
-    await tester.tap(find.text('Kaydet · 10,00 ₺'));
+    await tester.tap(find.byTooltip('Kaydet'));
     await tester.pumpAndSettle();
     final sent = repo.created.single;
     expect(sent.items.map((i) => (i.name, i.qty, i.lineTotalKurus)), [

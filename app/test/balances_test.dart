@@ -103,9 +103,9 @@ void main() {
     await tester.tap(find.text('Harcama ekle'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Açıklama'), 'Ekmek');
-    await tester.enterText(find.widgetWithText(TextField, 'Tutar'), '10');
+    await tester.enterText(find.widgetWithText(TextField, '0,00'), '10');
     await tester.pump();
-    await tester.tap(find.text('Kaydet · 10,00 ₺'));
+    await tester.tap(find.byTooltip('Kaydet'));
     await tester.pumpAndSettle();
 
     expect(balances.calls, greaterThan(before));

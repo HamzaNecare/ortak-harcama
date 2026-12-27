@@ -29,28 +29,50 @@ Future<void> _openAddExpense(WidgetTester tester, FakeExpensesRepository repo) a
 
 Finder _field(String label) => find.widgetWithText(TextField, label);
 
+/// Sade görünümdeki tutar alanı (ipucu metni "0,00").
+final _amount = _field('0,00');
+
+Future<void> _openSplit(WidgetTester tester, {String? type}) async {
+  await tester.tap(find.byTooltip('Nasıl bölünsün?'));
+  await tester.pumpAndSettle();
+  if (type == null) return;
+  await tester.tap(find.text(type));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _done(WidgetTester tester) async {
+  await tester.tap(find.text('Tamam'));
+  await tester.pumpAndSettle();
+}
+
+IconButton _saveButton(WidgetTester tester) => tester.widget<IconButton>(
+      find.ancestor(of: find.byIcon(Icons.check), matching: find.byType(IconButton)),
+    );
+
 void main() {
   testWidgets('eşit bölüşme: paylar anında görünür, kaydedilince listede çıkar',
       (tester) async {
     final repo = FakeExpensesRepository();
     await _openAddExpense(tester, repo);
 
+    // İlk bakışta yalnızca iki alan ve bir cümle var
+    expect(find.byType(TextField), findsNWidgets(2));
+    expect(find.text('Sen'), findsOneWidget);
+    expect(find.text('eşit'), findsOneWidget);
+    expect(find.text('Oransal'), findsNothing);
     // Tutar girilmeden kayıt yapılamaz
-    expect(find.text('Tutarı gir'), findsOneWidget);
-    expect(
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Kaydet')).onPressed,
-      isNull,
-    );
+    expect(_saveButton(tester).onPressed, isNull);
+
+    await tester.enterText(_amount, '10');
+    await tester.pump();
+    expect(find.text('Kaydetmek için açıklama yaz'), findsOneWidget);
+    expect(_saveButton(tester).onPressed, isNull);
 
     await tester.enterText(_field('Açıklama'), 'Ekmek');
-    await tester.enterText(_field('Tutar'), '10');
     await tester.pump();
+    expect(find.text('Senin payın 5,00 ₺'), findsOneWidget);
 
-    // 10 TL iki kişiye: 5,00 + 5,00 (önizleme kartında ve kişi satırlarında)
-    expect(find.text('5,00 ₺'), findsNWidgets(4));
-    expect(find.text('Kaydet · 10,00 ₺'), findsOneWidget);
-
-    await tester.tap(find.text('Kaydet · 10,00 ₺'));
+    await tester.tap(find.byTooltip('Kaydet'));
     await tester.pumpAndSettle();
 
     final sent = repo.created.single;
@@ -64,15 +86,43 @@ void main() {
 
   testWidgets('eşit bölüşmede kişi çıkarılınca pay yeniden hesaplanır', (tester) async {
     await _openAddExpense(tester, FakeExpensesRepository());
-    await tester.enterText(_field('Tutar'), '10');
+    await tester.enterText(_amount, '10');
     await tester.pump();
 
-    // İlk eşleşme kişi satırıdır (ikincisi önizleme kartı)
-    await tester.tap(find.widgetWithText(ListTile, 'Can').first);
+    await _openSplit(tester);
+    expect(find.text('5,00 ₺'), findsNWidgets(2));
+    await tester.tap(find.widgetWithText(ListTile, 'Can'));
     await tester.pump();
-    // Yalnızca Ayşe kaldı: tüm tutar onun
-    expect(find.text('10,00 ₺'), findsWidgets);
+    // Yalnızca Ayşe kaldı: tüm tutar onun (açık pencere de yenilenir)
+    expect(find.text('10,00 ₺'), findsOneWidget);
     expect(find.text('5,00 ₺'), findsNothing);
+    await _done(tester);
+    expect(find.text('1 kişiye eşit'), findsOneWidget);
+  });
+
+  testWidgets('ödeyen değiştirilebilir', (tester) async {
+    final repo = FakeExpensesRepository();
+    await _openAddExpense(tester, repo);
+    await tester.enterText(_field('Açıklama'), 'Su');
+    await tester.enterText(_amount, '10');
+    await tester.tap(find.byTooltip('Kim ödedi?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Can'));
+    await tester.pumpAndSettle();
+    expect(find.text('ödedi,'), findsOneWidget);
+    await tester.tap(find.byTooltip('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(repo.created.single.payerId, 'u2');
+  });
+
+  testWidgets('küçük telefonda (320×568) klavye açıkken taşmaz', (tester) async {
+    await _openAddExpense(tester, FakeExpensesRepository());
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    // Alt çubuk klavyenin üstünde
+    expect(tester.getBottomLeft(find.text('Bugün')).dy, lessThanOrEqualTo(568 - 260));
   });
 
   testWidgets('ürün bazında: indirim ve servis dağıtılır, eksik seçim uyarı verir',
@@ -81,8 +131,7 @@ void main() {
     await _openAddExpense(tester, repo);
 
     await tester.enterText(_field('Açıklama'), 'Akşam yemeği');
-    await tester.tap(find.text('Ürün bazında'));
-    await tester.pumpAndSettle();
+    await _openSplit(tester, type: 'Ürün bazında');
 
     await tester.enterText(_field('Kalem 1'), 'Kebap');
     await tester.enterText(find.widgetWithText(TextField, 'Tutar').first, '280');
@@ -109,9 +158,9 @@ void main() {
     // Servis 18,50 → Can 16,25, Ayşe 2,25.  Can: 308,75  Ayşe: 42,75  Toplam: 351,50
     expect(find.text('308,75 ₺'), findsOneWidget);
     expect(find.text('42,75 ₺'), findsOneWidget);
-    expect(find.text('Kaydet · 351,50 ₺'), findsOneWidget);
+    expect(find.text('351,50 ₺'), findsOneWidget);
 
-    await tester.tap(find.text('Kaydet · 351,50 ₺'));
+    await tester.tap(find.byTooltip('Kaydet'));
     await tester.pumpAndSettle();
 
     final sent = repo.created.single;
@@ -126,9 +175,8 @@ void main() {
     final repo = FakeExpensesRepository();
     await _openAddExpense(tester, repo);
     await tester.enterText(_field('Açıklama'), 'Kira');
-    await tester.tap(find.text('Oransal'));
-    await tester.pumpAndSettle();
-    await tester.enterText(_field('Tutar'), '300');
+    await tester.enterText(_amount, '300');
+    await _openSplit(tester, type: 'Oransal');
     await tester.tap(find.byTooltip('Ayşe oranını artır')); // Ayşe 2, Can 1
     await tester.pump();
     expect(find.text('200,00 ₺'), findsWidgets);
@@ -136,7 +184,9 @@ void main() {
 
     await tester.tap(find.byTooltip('Can oranını azalt')); // Can 0 → katılmıyor
     await tester.pump();
-    await tester.tap(find.text('Kaydet · 300,00 ₺'));
+    await _done(tester);
+    expect(find.text('orana göre'), findsOneWidget);
+    await tester.tap(find.byTooltip('Kaydet'));
     await tester.pumpAndSettle();
 
     expect(repo.created.single.participants, {'u1': 2});
@@ -147,7 +197,7 @@ void main() {
     final repo = FakeExpensesRepository();
     await _openAddExpense(tester, repo);
     await tester.enterText(_field('Açıklama'), 'Ekmek');
-    await tester.enterText(_field('Tutar'), '10');
+    await tester.enterText(_amount, '10');
     expect(find.text('Bugün'), findsOneWidget);
 
     // Vazgeçilirse bugün kalır; takvim Türkçedir
@@ -170,7 +220,7 @@ void main() {
     final expected = DateTime(now.year, now.month - 1, 15);
     expect(find.text(formatDate(expected)), findsOneWidget);
 
-    await tester.tap(find.text('Kaydet · 10,00 ₺'));
+    await tester.tap(find.byTooltip('Kaydet'));
     await tester.pumpAndSettle();
     expect(repo.created.single.spentOn, expected);
     expect(repo.created.single.toJson()['spent_on'], isoDate(expected));
@@ -179,9 +229,9 @@ void main() {
     await tester.tap(find.text('Harcama ekle'));
     await tester.pumpAndSettle();
     await tester.enterText(_field('Açıklama'), 'Su');
-    await tester.enterText(_field('Tutar'), '5');
+    await tester.enterText(_amount, '5');
     await tester.pump();
-    await tester.tap(find.text('Kaydet · 5,00 ₺'));
+    await tester.tap(find.byTooltip('Kaydet'));
     await tester.pumpAndSettle();
     expect(repo.created.last.toJson().containsKey('spent_on'), isFalse);
   });
@@ -210,10 +260,11 @@ void main() {
 
     expect(find.text('Harcamayı düzenle'), findsOneWidget);
     expect(find.text('16.11.2026'), findsOneWidget);
-    expect(find.text('Her ay tekrarla'), findsNothing);
+    expect(find.text('Tekrarla'), findsNothing);
+    expect(find.byTooltip('Fişten doldur'), findsNothing);
 
     // Hiçbir şey değişmeden kaydedilirse aynı harcama gönderilir
-    await tester.tap(find.text('Kaydet · 1.330,00 ₺'));
+    await tester.tap(find.byTooltip('Kaydet'));
     await tester.pumpAndSettle();
     expect(repo.updated.single.toJson(), {
       ...repo.created.single.toJson(),
@@ -226,7 +277,7 @@ void main() {
     await tester.enterText(_field('Açıklama'), 'Akşam yemeği');
     await tester.enterText(find.widgetWithText(TextField, 'Tutar').first, '100');
     await tester.pump();
-    await tester.tap(find.text('Kaydet · 180,00 ₺'));
+    await tester.tap(find.byTooltip('Kaydet'));
     await tester.pumpAndSettle();
     expect(find.text('Akşam yemeği'), findsOneWidget); // ayrıntı ekranı yenilendi
     expect(find.text('180,00 ₺'), findsOneWidget);
@@ -254,10 +305,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Harcamayı düzenle'));
     await tester.pumpAndSettle();
-    await tester.enterText(_field('Tutar'), '300');
+    await tester.enterText(_amount, '300');
     await tester.pump();
-    expect(find.text('200,00 ₺'), findsWidgets);
-    await tester.tap(find.text('Kaydet · 300,00 ₺'));
+    expect(find.text('Senin payın 200,00 ₺'), findsOneWidget);
+    await tester.tap(find.byTooltip('Kaydet'));
     await tester.pumpAndSettle();
     expect(repo.updated.single.participants, {'u1': 2, 'u2': 1});
   });

@@ -17,6 +17,15 @@ import 'receipt_ocr.dart';
 /// Okuma sırası: önce cihazdaki ML Kit + ayrıştırıcı. Kalemler fiş toplamını tutmuyorsa
 /// (ya da cihazda OCR yoksa — web) ve sunucuda açıksa, kullanıcının onayıyla yapay zekâ.
 Future<void> startReceiptImport(BuildContext context, WidgetRef ref, String groupId) async {
+  final receipt = await importReceipt(context, ref);
+  if (receipt == null || !context.mounted) return;
+
+  final added = await context.push<bool>('/groups/$groupId/expenses/new', extra: receipt);
+  if (added == true) refreshGroupMoney(ref, groupId);
+}
+
+/// Fişin nereden alınacağını sorar ve okur; vazgeçilirse ya da okunamazsa `null`.
+Future<ParsedReceipt?> importReceipt(BuildContext context, WidgetRef ref) async {
   final ocr = ref.read(receiptOcrProvider);
   ref.invalidate(aiReceiptProvider); // sunucu ayarı değişmiş olabilir
   final source = await showModalBottomSheet<String>(
@@ -24,26 +33,20 @@ Future<void> startReceiptImport(BuildContext context, WidgetRef ref, String grou
     showDragHandle: true,
     builder: (_) => _SourceSheet(hasOcr: ocr != null),
   );
-  if (source == null || !context.mounted) return;
+  if (source == null || !context.mounted) return null;
 
-  final ParsedReceipt? receipt;
   if (source == 'paste') {
-    receipt = await showDialog<ParsedReceipt>(
+    return showDialog<ParsedReceipt>(
       context: context,
       builder: (_) => const _PasteReceiptDialog(),
     );
-  } else {
-    receipt = await _scan(
-      context,
-      ref,
-      ocr,
-      source == 'camera' ? ImageSource.camera : ImageSource.gallery,
-    );
   }
-  if (receipt == null || !context.mounted) return;
-
-  final added = await context.push<bool>('/groups/$groupId/expenses/new', extra: receipt);
-  if (added == true) refreshGroupMoney(ref, groupId);
+  return _scan(
+    context,
+    ref,
+    ocr,
+    source == 'camera' ? ImageSource.camera : ImageSource.gallery,
+  );
 }
 
 class _SourceSheet extends ConsumerWidget {

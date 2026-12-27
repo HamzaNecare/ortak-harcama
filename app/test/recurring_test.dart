@@ -38,7 +38,9 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.widgetWithText(TextField, 'Açıklama'), 'Kira');
-    await tester.enterText(find.widgetWithText(TextField, 'Tutar'), '9000');
+    await tester.enterText(find.widgetWithText(TextField, '0,00'), '9000');
+    await tester.tap(find.text('Tekrarla'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Her ay tekrarla'));
     await tester.pumpAndSettle();
     expect(find.textContaining('İlki bugün eklenir.'), findsOneWidget);
@@ -54,7 +56,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Kısa aylarda ayın son günü'), findsOneWidget);
 
-    await tester.tap(find.text('Kaydet · 9.000,00 ₺'));
+    await tester.tap(find.text('Tamam'));
+    await tester.pumpAndSettle();
+    expect(find.text('Her ayın 31. günü'), findsOneWidget);
+    await tester.tap(find.byTooltip('Kaydet'));
     await tester.pumpAndSettle();
     expect(expenses.created, isEmpty);
     expect(recurring.created.single.amountKurus, 900000);
@@ -81,18 +86,25 @@ void main() {
     await _openGroup(tester, testApp(token: 'tok', expenses: expenses, recurring: recurring));
     await tester.tap(find.text('Harcama ekle'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Tekrarla'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Her ay tekrarla'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tamam'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Nasıl bölünsün?'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ürün bazında'));
     await tester.pumpAndSettle();
-    expect(find.text('Her ay tekrarla'), findsNothing);
+    expect(find.text('Tekrarla'), findsNothing);
+    expect(find.text('Bugün'), findsOneWidget);
 
     await tester.enterText(find.widgetWithText(TextField, 'Açıklama'), 'Pazar');
     await tester.enterText(find.widgetWithText(TextField, 'Kalem 1'), 'Elma');
     await tester.enterText(find.widgetWithText(TextField, 'Tutar'), '50');
     await tester.tap(find.widgetWithText(FilterChip, 'Can'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Kaydet · 50,00 ₺'));
+    await tester.tap(find.byTooltip('Kaydet'));
     await tester.pumpAndSettle();
     expect(recurring.created, isEmpty);
     expect(expenses.created, hasLength(1));

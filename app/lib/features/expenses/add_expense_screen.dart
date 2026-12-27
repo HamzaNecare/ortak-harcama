@@ -8,13 +8,15 @@ import '../../core/money.dart';
 import '../auth/auth_controller.dart';
 import '../groups/group_models.dart';
 import '../groups/groups_repository.dart';
+import '../receipts/receipt_import.dart';
 import '../recurring/recurring.dart';
 import 'category.dart';
 import 'expense_models.dart';
 import 'expenses_repository.dart';
 import 'split.dart';
 
-/// Harcama ekleme ve düzenleme formu. Paylar yazarken anında önizlenir (Dart bölüşme motoru);
+/// Harcama ekleme ve düzenleme formu. İlk bakışta yalnızca açıklama, tutar ve "kim ödedi, nasıl
+/// bölünecek" cümlesi görünür; diğer seçenekler alttan açılan pencerelerdedir. Paylar yazarken anında önizlenir (Dart bölüşme motoru);
 /// kayıt sırasında sunucu aynı hesabı kendisi yeniden yapar.
 ///
 /// [receipt] verilirse (fiş tarama/yapıştırma) form ürün bazında doldurulmuş açılır.
@@ -133,6 +135,12 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
   int _repeatDay = DateTime.now().day;
   bool _saving = false;
   bool _acceptMismatch = false;
+
+  /// Formu dolduran fiş; formdaki fiş düğmesiyle sonradan da gelebilir.
+  ParsedReceipt? _receipt;
+
+  /// Alttan açılan pencereler formun durumunu gösterir: her değişiklikte onlar da yenilenir.
+  final _revision = ValueNotifier(0);
   String? _saveError;
 
   /// Ürün bazında bölüşmede kalemler her ay değişir; tekrar yalnızca sabit tutarlarda sunulur.
@@ -152,13 +160,18 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
       _fillFrom(e, ids);
       return;
     }
-    final r = widget.receipt;
-    if (r == null) {
+    if (widget.receipt case final r?) {
+      _fillFromReceipt(r);
+    } else {
       _items.add(_ItemDraft());
-      return;
     }
+  }
+
+  void _fillFromReceipt(ParsedReceipt r) {
+    _receipt = r;
+    _acceptMismatch = false;
     _type = SplitType.itemized;
-    _title.text = r.merchant ?? '';
+    if (_title.text.trim().isEmpty) _title.text = r.merchant ?? '';
     for (final i in r.items) {
       _items.add(_ItemDraft(
         name: i.name,
@@ -168,8 +181,24 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
       ));
     }
     if (_items.isEmpty) _items.add(_ItemDraft());
-    if (r.discountKurus > 0) _discount.text = formatKurus(r.discountKurus);
-    if (r.serviceKurus > 0) _service.text = formatKurus(r.serviceKurus);
+    _discount.text = r.discountKurus > 0 ? formatKurus(r.discountKurus) : '';
+    _service.text = r.serviceKurus > 0 ? formatKurus(r.serviceKurus) : '';
+  }
+
+  Future<void> _importReceipt() async {
+    final r = await importReceipt(context, ref);
+    if (r == null || !mounted) return;
+    final old = [..._items];
+    _update(() {
+      _items.clear();
+      _fillFromReceipt(r);
+    });
+    // Eski alanlar ekrandan kalktıktan sonra
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final d in old) {
+        d.dispose();
+      }
+    });
   }
 
   void _fillFrom(ExpenseDetail e, List<String> ids) {
@@ -210,6 +239,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     for (final i in _items) {
       i.dispose();
     }
+    _revision.dispose();
     super.dispose();
   }
 
@@ -327,7 +357,12 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     }
   }
 
-  void _changed([Object? _]) => setState(() {});
+  void _update(VoidCallback change) {
+    setState(change);
+    _revision.value++;
+  }
+
+  void _changed([Object? _]) => _update(() {});
 
   static DateTime _today() => DateUtils.dateOnly(DateTime.now());
 
@@ -344,25 +379,264 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     if (picked == null || !mounted) return;
     // Yeni harcamada bugün boş gönderilir: günü sunucu yazar
     final isDefault = widget.expense == null && picked == today;
-    setState(() => _spentOn = isDefault ? null : picked);
+    _update(() => _spentOn = isDefault ? null : picked);
   }
 
-  Widget _dateField() {
-    final day = _spentOn ?? _today();
-    return InkWell(
-      borderRadius: BorderRadius.circular(4),
-      onTap: _pickDate,
-      child: InputDecorator(
-        decoration: const InputDecoration(
-          labelText: 'Tarih',
-          suffixIcon: Icon(Icons.calendar_today_outlined),
-          border: OutlineInputBorder(),
-        ),
-        child: Text(
-          day == _today() ? 'Bugün' : formatDate(day),
-          style: Theme.of(context).textTheme.bodyLarge,
+  /// Formun durumuyla birlikte yenilenen, alttan açılan pencere.
+  Future<void> _showSheet(String title, List<Widget> Function(BuildContext context) children) {
+    FocusScope.of(context).unfocus();
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => ListenableBuilder(
+        listenable: _revision,
+        builder: (context, _) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 12),
+                ...children(context),
+              ],
+            ),
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _doneButton(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Tamam')),
+      );
+
+  /// Tek seçimlik satır: dokununca seçer ve pencereyi kapatır.
+  Widget _choice(
+    BuildContext context, {
+    required String label,
+    required bool selected,
+    required VoidCallback onSelect,
+    IconData? icon,
+  }) =>
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: icon == null ? null : Icon(icon),
+        title: Text(label),
+        selected: selected,
+        trailing: selected ? const Icon(Icons.check) : null,
+        onTap: () {
+          _update(onSelect);
+          Navigator.pop(context);
+        },
+      );
+
+  Future<void> _pickCategory() => _showSheet('Kategori', (context) => [
+        for (final c in ExpenseCategory.values)
+          _choice(
+            context,
+            label: c.label,
+            icon: c.icon,
+            selected: c == _category,
+            onSelect: () => _category = c,
+          ),
+      ]);
+
+  Future<void> _pickPayer() => _showSheet('Kim ödedi?', (context) => [
+        for (final m in _members)
+          _choice(
+            context,
+            label: m.userId == widget.meId ? '${m.name} (sen)' : m.name,
+            selected: m.userId == _payerId,
+            onSelect: () => _payerId = m.userId,
+          ),
+      ]);
+
+  Future<void> _pickSplit() => _showSheet('Nasıl bölünsün?', (context) {
+        final theme = Theme.of(context);
+        return [
+          SegmentedButton<SplitType>(
+            segments: [
+              for (final t in SplitType.values) ButtonSegment(value: t, label: Text(t.label)),
+            ],
+            selected: {_type},
+            onSelectionChanged: (s) {
+              _update(() => _type = s.first);
+              // Kalemler formun kendisinde girilir
+              if (s.first == SplitType.itemized) Navigator.pop(context);
+            },
+          ),
+          const SizedBox(height: 16),
+          if (_type == SplitType.itemized)
+            const Text('Kalemleri ve kimlerin paylaştığını formda seç.')
+          else ...[
+            Text(
+              _type == SplitType.equal
+                  ? 'Kimler arasında eşit bölünsün?'
+                  : 'Oranları ayarla (0 = katılmıyor)',
+              style: theme.textTheme.titleSmall,
+            ),
+            if (_ratioLost && _type == SplitType.ratio)
+              Text(_ratioLostText, style: TextStyle(color: theme.colorScheme.error)),
+            for (final m in _members) _personRow(m, _preview()),
+          ],
+          _doneButton(context),
+        ];
+      });
+
+  Future<void> _pickRepeat() =>
+      _showSheet('Tekrar', (context) => [..._repeatFields(), _doneButton(context)]);
+
+  static const _ratioLostText = 'Eski oranlar bulunamadı; oranları yeniden ayarla.';
+
+  String get _splitText => switch (_type) {
+        SplitType.equal when _equalPeople.length == _members.length => 'eşit',
+        SplitType.equal => '${_equalPeople.length} kişiye eşit',
+        SplitType.ratio => 'orana göre',
+        SplitType.itemized => 'kalemlere göre',
+      };
+
+  /// Solunda kutu içinde simge olan, altı çizgili alan.
+  Widget _boxedField({required Widget box, required Widget field}) => Row(
+        children: [box, const SizedBox(width: 12), Expanded(child: field)],
+      );
+
+  Widget _titleField(ThemeData theme) => _boxedField(
+        box: Tooltip(
+          message: 'Kategori: ${_category.label}',
+          child: _IconBox(
+            onTap: _pickCategory,
+            child: Icon(
+              _category == ExpenseCategory.other ? Icons.receipt_long_outlined : _category.icon,
+            ),
+          ),
+        ),
+        field: TextField(
+          controller: _title,
+          autofocus: widget.expense == null && widget.receipt == null,
+          textCapitalization: TextCapitalization.sentences,
+          textInputAction: TextInputAction.next,
+          style: theme.textTheme.titleLarge,
+          decoration: const InputDecoration(hintText: 'Açıklama'),
+          onChanged: _changed,
+        ),
+      );
+
+  Widget _amountField(ThemeData theme) => _boxedField(
+        box: _IconBox(child: Text('₺', style: theme.textTheme.headlineSmall)),
+        field: TextField(
+          controller: _amount,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w600),
+          decoration: const InputDecoration(hintText: '0,00'),
+          onChanged: _changed,
+        ),
+      );
+
+  /// "[Sen] ödedin, [eşit] bölünecek"
+  Widget _sentence(ThemeData theme) {
+    final mine = _payerId == widget.meId;
+    final payer = _members.where((m) => m.userId == _payerId).firstOrNull?.name ?? '?';
+    Widget pick(String tooltip, String text, VoidCallback onPressed) => Tooltip(
+          message: tooltip,
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: onPressed,
+            child: Text(text, overflow: TextOverflow.ellipsis),
+          ),
+        );
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        pick('Kim ödedi?', mine ? 'Sen' : payer, _pickPayer),
+        Text(mine ? 'ödedin,' : 'ödedi,', style: theme.textTheme.bodyLarge),
+        pick('Nasıl bölünsün?', _splitText, _pickSplit),
+        Text('bölünecek', style: theme.textTheme.bodyLarge),
+      ],
+    );
+  }
+
+  /// Tutarın altındaki tek satır: eksik olan ya da kullanıcının kendi payı.
+  Widget _status(ThemeData theme, _Preview preview) {
+    final muted = TextStyle(color: theme.colorScheme.onSurfaceVariant);
+    final error = TextStyle(color: theme.colorScheme.error);
+    final (text, style) = switch (preview) {
+      _ when _ratioLost && _type == SplitType.ratio => (_ratioLostText, error),
+      _ when _amount.text.trim().isEmpty => ('', muted),
+      _Preview(ok: false) => (preview.error ?? '', error),
+      _ when _title.text.trim().isEmpty => ('Kaydetmek için açıklama yaz', muted),
+      _ => ('Senin payın ${formatTl(preview.shares![widget.meId] ?? 0)}', muted),
+    };
+    return Text(text, style: style, textAlign: TextAlign.center);
+  }
+
+  Widget _bottomBar() {
+    final day = _spentOn ?? _today();
+    final canRepeat = widget.expense == null && _type != SplitType.itemized;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Divider(height: 1),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              children: [
+                // Dar ekranda ya da büyük yazıda taşmasın, kayabilsin
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                      // Düzenli harcamanın gününü ayın günü belirler
+                      if (_repeats)
+                        TextButton.icon(
+                          onPressed: _pickRepeat,
+                          icon: const Icon(Icons.event_repeat),
+                          label: Text('Her ayın $_repeatDay. günü'),
+                        )
+                      else ...[
+                        Tooltip(
+                          message: 'Harcama tarihi',
+                          child: TextButton.icon(
+                            onPressed: _pickDate,
+                            icon: const Icon(Icons.calendar_today_outlined),
+                            label: Text(day == _today() ? 'Bugün' : formatDate(day)),
+                          ),
+                        ),
+                        if (canRepeat)
+                          TextButton.icon(
+                            onPressed: _pickRepeat,
+                            icon: const Icon(Icons.event_repeat),
+                            label: const Text('Tekrarla'),
+                          ),
+                      ],
+                      ],
+                    ),
+                  ),
+                ),
+                if (widget.expense == null)
+                  IconButton(
+                    tooltip: 'Fişten doldur',
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    onPressed: _importReceipt,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -371,148 +645,111 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     final theme = Theme.of(context);
     final preview = _preview();
     final titleOk = _title.text.trim().isNotEmpty;
-    final receiptTotal = widget.receipt?.totalKurus;
+    final receiptTotal = _receipt?.totalKurus;
     final mismatch = receiptTotal != null && preview.ok && preview.total != receiptTotal
         ? receiptTotal - preview.total!
         : null;
     final canSave =
         preview.ok && titleOk && !_saving && (mismatch == null || _acceptMismatch);
+    final itemized = _type == SplitType.itemized;
+
+    final notes = [
+      if (receiptTotal != null && preview.ok) ...[
+        const SizedBox(height: 16),
+        _ReceiptCheck(
+          receiptTotal: receiptTotal,
+          mismatch: mismatch,
+          accepted: _acceptMismatch,
+          onAccept: (v) => _update(() => _acceptMismatch = v),
+        ),
+      ],
+      if (_saveError != null) ...[
+        const SizedBox(height: 12),
+        Text(
+          _saveError!,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: theme.colorScheme.error),
+        ),
+      ],
+    ];
+    final recurringNote = [
+      if (widget.expense?.recurring ?? false)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Text(
+            'Bu kayıt düzenli bir harcamadan geldi. Değişiklik yalnızca bu kaydı etkiler, '
+            'sonraki aylar aynı kalır.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+    ];
 
     return Scaffold(
       appBar: AppBar(
+        centerTitle: true,
         title: Text(widget.expense == null ? 'Harcama ekle' : 'Harcamayı düzenle'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          if (widget.expense?.recurring ?? false)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Text(
-                'Bu kayıt düzenli bir harcamadan geldi. Değişiklik yalnızca bu kaydı etkiler, '
-                'sonraki aylar aynı kalır.',
-                style: theme.textTheme.bodySmall,
-              ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: IconButton.filled(
+              tooltip: 'Kaydet',
+              onPressed: canSave ? () => _save(preview) : null,
+              icon: _saving
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  // Üst çubuğun simge rengi dolgulu düğmede okunmuyor
+                  : Icon(Icons.check, color: canSave ? theme.colorScheme.onPrimary : null),
             ),
-          TextField(
-            controller: _title,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Açıklama',
-              hintText: 'ör. Market, Akşam yemeği',
-              border: OutlineInputBorder(),
-            ),
-            onChanged: _changed,
           ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<ExpenseCategory>(
-            initialValue: _category,
-            decoration: const InputDecoration(
-              labelText: 'Kategori',
-              border: OutlineInputBorder(),
-            ),
-            items: [
-              for (final c in ExpenseCategory.values)
-                DropdownMenuItem(
-                  value: c,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [Icon(c.icon, size: 20), const SizedBox(width: 12), Text(c.label)],
-                  ),
-                ),
-            ],
-            onChanged: (v) => setState(() => _category = v!),
-          ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<String>(
-            initialValue: _payerId,
-            decoration: const InputDecoration(
-              labelText: 'Kim ödedi?',
-              border: OutlineInputBorder(),
-            ),
-            items: [
-              for (final m in _members)
-                DropdownMenuItem(
-                  value: m.userId,
-                  child: Text(m.userId == widget.meId ? '${m.name} (sen)' : m.name),
-                ),
-            ],
-            onChanged: (v) => setState(() => _payerId = v!),
-          ),
-          // Düzenli harcamanın gününü aşağıdaki ayın günü belirler
-          if (!_repeats) ...[const SizedBox(height: 16), _dateField()],
-          const SizedBox(height: 16),
-          SegmentedButton<SplitType>(
-            segments: [
-              for (final t in SplitType.values)
-                ButtonSegment(value: t, label: Text(t.label)),
-            ],
-            selected: {_type},
-            onSelectionChanged: (s) => setState(() => _type = s.first),
-          ),
-          const SizedBox(height: 16),
-          if (_type == SplitType.itemized)
-            ..._itemizedFields(theme)
-          else ...[
-            TextField(
-              controller: _amount,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Tutar',
-                hintText: '0,00',
-                suffixText: '₺',
-                border: OutlineInputBorder(),
-              ),
-              onChanged: _changed,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _type == SplitType.equal
-                  ? 'Kimler arasında eşit bölünsün?'
-                  : 'Oranları ayarla (0 = katılmıyor)',
-              style: theme.textTheme.titleSmall,
-            ),
-            if (_ratioLost && _type == SplitType.ratio)
-              Text(
-                'Eski oranlar bulunamadı; oranları yeniden ayarla.',
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-            for (final m in _members) _personRow(m, preview),
-            if (widget.expense == null) ...[const SizedBox(height: 8), ..._repeatFields()],
-          ],
-          const SizedBox(height: 16),
-          if (receiptTotal != null && preview.ok) ...[
-            _ReceiptCheck(
-              receiptTotal: receiptTotal,
-              mismatch: mismatch,
-              accepted: _acceptMismatch,
-              onAccept: (v) => setState(() => _acceptMismatch = v),
-            ),
-            const SizedBox(height: 12),
-          ],
-          _PreviewCard(preview: preview, members: _members, meId: widget.meId),
-          if (_saveError != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(_saveError!, style: TextStyle(color: theme.colorScheme.error)),
-            ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: FilledButton(
-            onPressed: canSave ? () => _save(preview) : null,
-            child: _saving
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+      // Alt çubuk gövdenin içinde: klavye açılınca onun üstünde kalır
+      body: Column(
+        children: [
+          Expanded(
+            child: itemized
+                ? ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    children: [
+                      ...recurringNote,
+                      _titleField(theme),
+                      const SizedBox(height: 16),
+                      _sentence(theme),
+                      const SizedBox(height: 16),
+                      ..._itemizedFields(theme),
+                      ...notes,
+                      const SizedBox(height: 12),
+                      _PreviewCard(preview: preview, members: _members, meId: widget.meId),
+                    ],
                   )
-                : Text(
-                    preview.ok ? 'Kaydet · ${formatTl(preview.total!)}' : 'Kaydet',
+                : Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ...recurringNote,
+                            _titleField(theme),
+                            const SizedBox(height: 16),
+                            _amountField(theme),
+                            const SizedBox(height: 24),
+                            _sentence(theme),
+                            const SizedBox(height: 12),
+                            _status(theme, preview),
+                            ...notes,
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
           ),
-        ),
+          _bottomBar(),
+        ],
       ),
     );
   }
@@ -528,7 +765,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
         title: const Text('Her ay tekrarla'),
         subtitle: const Text('Kira, internet gibi giderler kendiliğinden eklenir'),
         value: _repeat,
-        onChanged: (v) => setState(() => _repeat = v),
+        onChanged: (v) => _update(() => _repeat = v),
       ),
       if (_repeat) ...[
         const SizedBox(height: 8),
@@ -547,7 +784,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
           items: [
             for (var d = 1; d <= 31; d++) DropdownMenuItem(value: d, child: Text('$d')),
           ],
-          onChanged: (v) => setState(() => _repeatDay = v!),
+          onChanged: (v) => _update(() => _repeatDay = v!),
         ),
       ],
     ];
@@ -562,13 +799,13 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
         contentPadding: EdgeInsets.zero,
         leading: Checkbox(
           value: selected,
-          onChanged: (v) => setState(
+          onChanged: (v) => _update(
             () => v! ? _equalPeople.add(m.userId) : _equalPeople.remove(m.userId),
           ),
         ),
         title: Text(m.name),
         trailing: shareText,
-        onTap: () => setState(
+        onTap: () => _update(
           () => selected ? _equalPeople.remove(m.userId) : _equalPeople.add(m.userId),
         ),
       );
@@ -584,13 +821,13 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
           IconButton(
             tooltip: '${m.name} oranını azalt',
             icon: const Icon(Icons.remove_circle_outline),
-            onPressed: w > 0 ? () => setState(() => _weights[m.userId] = w - 1) : null,
+            onPressed: w > 0 ? () => _update(() => _weights[m.userId] = w - 1) : null,
           ),
           SizedBox(width: 24, child: Text('$w', textAlign: TextAlign.center)),
           IconButton(
             tooltip: '${m.name} oranını artır',
             icon: const Icon(Icons.add_circle_outline),
-            onPressed: w < 20 ? () => setState(() => _weights[m.userId] = w + 1) : null,
+            onPressed: w < 20 ? () => _update(() => _weights[m.userId] = w + 1) : null,
           ),
         ],
       ),
@@ -598,18 +835,18 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
   }
 
   /// Kimseye atanmamış kalemleri tüm üyelere böler (uzun fişlerde hızlandırır).
-  void _assignRestToEveryone() => setState(() {
+  void _assignRestToEveryone() => _update(() {
         for (final d in _items) {
           if (d.people.isEmpty) d.people.addAll(_members.map((m) => m.userId));
         }
       });
 
   List<Widget> _itemizedFields(ThemeData theme) => [
-        if (widget.receipt != null)
+        if (_receipt != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
-              widget.receipt!.source == ReceiptSource.ai
+              _receipt!.source == ReceiptSource.ai
                   ? 'Kalemleri yapay zekâ okudu, hata yapmış olabilir: fişle karşılaştır. '
                       'Sonra her kalemi kimlerin paylaştığını seç.'
                   : 'Fişten okunan kalemler. Her kalemi kimlerin paylaştığını seç; '
@@ -654,7 +891,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
                             isDense: true,
                             border: const OutlineInputBorder(),
                           ),
-                          onChanged: (_) => setState(() => d.flagged = false),
+                          onChanged: (_) => _update(() => d.flagged = false),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -670,14 +907,14 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
                             isDense: true,
                             border: OutlineInputBorder(),
                           ),
-                          onChanged: (_) => setState(() => d.flagged = false),
+                          onChanged: (_) => _update(() => d.flagged = false),
                         ),
                       ),
                       IconButton(
                         tooltip: 'Kalemi sil',
                         icon: const Icon(Icons.delete_outline),
                         onPressed: _items.length > 1
-                            ? () => setState(() => _items.removeAt(i).dispose())
+                            ? () => _update(() => _items.removeAt(i).dispose())
                             : null,
                       ),
                     ],
@@ -691,7 +928,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
                         FilterChip(
                           label: Text(m.name),
                           selected: d.people.contains(m.userId),
-                          onSelected: (on) => setState(
+                          onSelected: (on) => _update(
                             () => on ? d.people.add(m.userId) : d.people.remove(m.userId),
                           ),
                         ),
@@ -704,7 +941,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            onPressed: () => setState(() => _items.add(_ItemDraft())),
+            onPressed: () => _update(() => _items.add(_ItemDraft())),
             icon: const Icon(Icons.add),
             label: const Text('Kalem ekle'),
           ),
@@ -747,6 +984,33 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
           ),
         ),
       ];
+}
+
+/// Alanların solundaki çerçeveli kutu.
+class _IconBox extends StatelessWidget {
+  const _IconBox({required this.child, this.onTap});
+
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(8);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: radius,
+      child: Container(
+        width: 52,
+        height: 52,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          border: Border.all(color: Theme.of(context).colorScheme.outline),
+          borderRadius: radius,
+        ),
+        child: child,
+      ),
+    );
+  }
 }
 
 class _PreviewCard extends StatelessWidget {
