@@ -75,7 +75,8 @@ eval/forecast/.venv/Scripts/python eval/forecast/forecast_eval.py \
     --data eval/forecast/data/online_retail_ii.zip --export backend/app/forecast/weekly_model.json
 ```
 Linear Regression, Elastic Net ve Random Forest'ı basit ortalamalarla karşılaştırır; sonuçlar
-`eval/results/forecast-{month,week}.json` dosyalarına yazılır.
+`eval/results/forecast-{month,week}.json` dosyalarına yazılır. Önümüzdeki 12 ayın tahmini
+[longterm_eval.py](eval/forecast/longterm_eval.py) ile ölçülür (aynı `--data`).
 
 ### Cihazda ML Kit testi
 ```bash

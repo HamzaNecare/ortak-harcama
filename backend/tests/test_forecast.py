@@ -6,6 +6,7 @@ import pytest
 
 from app.api import forecast as forecast_api
 from app.api import recurring as recurring_api
+from app.forecast.longterm import predict_months
 from app.forecast.model import MODEL_FILE, features, weekly_model
 from app.models import Expense
 
@@ -209,4 +210,87 @@ def test_outsider_gets_404(trio):
     api = trio["api"]
     stranger = api.register(name="Yabancı")
     r = api.client.get(f"/groups/{trio['group']['id']}/forecast", headers=api.auth(stranger))
+    assert r.status_code == 404
+
+
+# ----------------------------------------------------------------- önümüzdeki aylar
+
+
+def _months(t, who="ayse"):
+    api = t["api"]
+    r = api.client.get(f"/groups/{t['group']['id']}/forecast/months", headers=api.auth(t[who]))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _month(back: int) -> date:
+    """`back` ay önceki ayın 10'u (bugün: Aralık 2026)."""
+    n = 2026 * 12 + 11 - back
+    return date(n // 12, n % 12 + 1, 10)
+
+
+def test_months_of_steady_and_rising_spending():
+    assert predict_months([1000] * 12, 24) == [1000] * 24
+    rising = predict_months([100 * i for i in range(1, 13)], 12)
+    # Ortalama 650, eğim 100: ilk ay 650 + 0,4·100·6,5
+    assert rising[0] == pytest.approx(910)
+    assert rising[-1] == pytest.approx(910 + 11 * 40)
+    falling = predict_months([100 * i for i in range(12, 0, -1)], 24)
+    assert min(falling) == 0  # eksiye düşmez
+    with pytest.raises(ValueError):
+        predict_months([1000] * 11, 12)
+
+
+def test_months_need_a_year_of_history(trio, db):
+    empty = _months(trio)
+    assert empty["me"]["available"] is False and empty["me"]["months_until_available"] == 12
+    assert empty["members_without_forecast"] == 3
+    _add(trio, db, _month(3), 20000)
+    assert _months(trio)["me"]["months_until_available"] == 9
+    _add(trio, db, WEDNESDAY, 99900)  # içinde bulunulan ay yarım: hesaba girmez
+    assert _months(trio)["me"]["last_12_kurus"] == 10000
+    _add(trio, db, _month(12), 20000)
+    f = _months(trio)
+    assert f["me"]["available"] is True
+    assert f["me"]["following_12_kurus"] is None  # 24 ay yok
+    assert f["me"]["backtest_error_percent"] is None
+
+
+def test_two_years_of_history(trio, db):
+    for back in range(24, 0, -1):
+        # İlk yıl ayda 200 TL, ikinci yıl 300 TL (iki kişiye)
+        _add(trio, db, _month(back), 20000 if back > 12 else 30000)
+    f = _months(trio)
+    me = f["me"]
+    assert [m["month"] for m in me["months"]][:2] == ["2027-01", "2027-02"]
+    assert len(me["months"]) == 12 and me["months"][-1]["month"] == "2027-12"
+    assert {m["kurus"] for m in me["months"]} == {15000}
+    assert me["next_12_kurus"] == me["following_12_kurus"] == me["last_12_kurus"] == 180000
+    assert me["backtest_error_percent"] == 33  # 120.000 beklenirdi, 180.000 oldu
+    assert f["group"]["next_12_kurus"] == 360000
+    assert f["members_without_forecast"] == 1  # Ece
+
+
+def test_months_include_recurring_from_its_first_day(trio, db):
+    api, ids = trio["api"], trio["id"]
+    for back in range(12, 0, -1):
+        _add(trio, db, _month(back), 20000)
+    r = api.client.post(
+        f"/groups/{trio['group']['id']}/recurring", headers=api.auth(trio["ayse"]),
+        json={"title": "Kira", "payer_id": ids["ayse"], "split_type": "EQUAL",
+              "amount_kurus": 90000, "day_of_month": 31,
+              "participants": [{"user_id": ids[p]} for p in ("ayse", "can", "ece")]},
+    )
+    assert r.status_code == 201, r.text
+    f = _months(trio)
+    assert {m["kurus"] for m in f["me"]["months"]} == {10000 + 30000}
+    assert {m["kurus"] for m in f["group"]["months"]} == {20000 + 90000}
+    ece = _months(trio, "ece")["me"]
+    assert ece["available"] is False and ece["months"] == []
+
+
+def test_months_outsider_gets_404(trio):
+    api = trio["api"]
+    r = api.client.get(f"/groups/{trio['group']['id']}/forecast/months",
+                       headers=api.auth(api.register(name="Yabancı")))
     assert r.status_code == 404

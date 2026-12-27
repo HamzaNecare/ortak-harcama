@@ -55,6 +55,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
             child: RefreshIndicator(
               onRefresh: () {
                 ref.invalidate(weekForecastProvider(widget.groupId));
+                ref.invalidate(monthsForecastProvider(widget.groupId));
                 return ref.refresh(provider.future);
               },
               child: _body(context, shown),
@@ -120,6 +121,8 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
           selected: _month ?? s.month,
           onSelect: (m) => setState(() => _month = m),
         ),
+        const SizedBox(height: 32),
+        _MonthsForecastSection(groupId: widget.groupId, mine: _mine),
       ],
     );
   }
@@ -197,6 +200,96 @@ class _ForecastCard extends ConsumerWidget {
   }
 }
 
+/// Önümüzdeki 12 ayın tahmini; üstteki "Grubun toplamı / Benim payım" seçimine uyar.
+class _MonthsForecastSection extends ConsumerStatefulWidget {
+  const _MonthsForecastSection({required this.groupId, required this.mine});
+
+  final String groupId;
+  final bool mine;
+
+  @override
+  ConsumerState<_MonthsForecastSection> createState() => _MonthsForecastSectionState();
+}
+
+class _MonthsForecastSectionState extends ConsumerState<_MonthsForecastSection> {
+  String? _month;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Önümüzdeki 12 ay (tahmin)', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 4),
+        ...switch (ref.watch(monthsForecastProvider(widget.groupId))) {
+          AsyncValue(:final value?) => _content(theme, muted, value),
+          AsyncValue(hasError: true) => [
+              Text('Önümüzdeki ayların tahmini şu an alınamadı.', style: muted),
+            ],
+          _ => const [
+              SizedBox(height: 96, child: Center(child: CircularProgressIndicator())),
+            ],
+        },
+      ],
+    );
+  }
+
+  List<Widget> _content(ThemeData theme, TextStyle? muted, MonthsForecast all) {
+    final f = widget.mine ? all.me : all.group;
+    if (!f.available) {
+      return [
+        Text(
+          'Bu tahmin için ${all.historyMonths} aylık harcama geçmişi gerekiyor; '
+          '${f.monthsUntilAvailable} ay sonra hazır olur. Eski harcamalarını tarihini '
+          'seçerek ekleyebilirsin.',
+          style: muted,
+        ),
+      ];
+    }
+    final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final month = f.months.containsKey(_month) ? _month! : f.months.keys.first;
+    return [
+      Text('yaklaşık ${formatTlWhole(f.next12Kurus!)}', style: theme.textTheme.headlineSmall),
+      Text('Geçen 12 ay: ${formatTlWhole(f.last12Kurus)}', style: muted),
+      const SizedBox(height: 16),
+      Text(
+        '${monthName(month)}: yaklaşık ${formatTlWhole(f.months[month]!)}',
+        style: theme.textTheme.titleSmall,
+      ),
+      const SizedBox(height: 8),
+      _MonthChart(
+        months: f.months,
+        selected: month,
+        keyPrefix: 'tahmin',
+        onSelect: (m) => setState(() => _month = m),
+      ),
+      const SizedBox(height: 16),
+      if (f.following12Kurus case final later?)
+        Text('Ondan sonraki 12 ay: kabaca ${formatTlWhole(later)}'),
+      if (f.backtestErrorPercent case final error?)
+        Text(
+          'Aynı hesap geçen yıl yapılsaydı, düzenli giderler dışındaki '
+          'yıllık toplamda %$error yanılırdı.',
+          style: muted,
+        ),
+      if (!widget.mine && all.membersWithoutForecast > 0)
+        Text(
+          '${all.membersWithoutForecast} kişinin geçmişi henüz yetmiyor; '
+          'onların yalnızca düzenli giderleri dahil.',
+          style: small,
+        ),
+      const SizedBox(height: 8),
+      Text(
+        'Son ${all.historyMonths} ayın eğiliminden (doğrusal regresyon) hesaplanır, düzenli '
+        'giderler dahildir. Uzak aylar daha belirsizdir; beklenmedik masraflar bilinemez.',
+        style: small,
+      ),
+    ];
+  }
+}
+
 /// Simge, ad ve tutar; altında en büyük kategoriye göre uzunluğu olan çubuk.
 class _CategoryBar extends StatelessWidget {
   const _CategoryBar({
@@ -249,11 +342,17 @@ class _CategoryBar extends StatelessWidget {
 /// Ay ay sütunlar. Seçili ay vurgulanır; tutarı yukarıdaki büyük sayıdır, diğerlerininki
 /// üzerine gelince (ya da ekran okuyucuda) okunur.
 class _MonthChart extends StatelessWidget {
-  const _MonthChart({required this.months, required this.selected, required this.onSelect});
+  const _MonthChart({
+    required this.months,
+    required this.selected,
+    required this.onSelect,
+    this.keyPrefix = 'ay',
+  });
 
   final Map<String, int> months;
   final String selected;
   final ValueChanged<String> onSelect;
+  final String keyPrefix;
 
   static const _plotHeight = 140.0;
 
@@ -284,7 +383,7 @@ class _MonthChart extends StatelessWidget {
                         selected: month == selected,
                         label: '${monthName(month)}: ${formatTl(kurus)}',
                         child: InkWell(
-                          key: ValueKey('ay-$month'),
+                          key: ValueKey('$keyPrefix-$month'),
                           onTap: () => onSelect(month),
                           child: Align(
                             alignment: Alignment.bottomCenter,

@@ -9,7 +9,7 @@ import 'fakes.dart';
 Amounts _a(int total, int mine) => Amounts(totalKurus: total, myShareKurus: mine);
 
 Future<void> _openGroup(WidgetTester tester, Widget app) async {
-  tester.view.physicalSize = const Size(390, 1400);
+  tester.view.physicalSize = const Size(390, 2000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(app);
@@ -86,12 +86,12 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.widgetWithText(TextField, 'Açıklama'), 'Elektrik');
-    await tester.enterText(find.widgetWithText(TextField, 'Tutar'), '400');
-    await tester.tap(find.text('Diğer')); // varsayılan kategori
+    await tester.enterText(find.widgetWithText(TextField, '0,00'), '400');
+    await tester.tap(find.byTooltip('Kategori: Diğer'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Faturalar').last);
+    await tester.tap(find.text('Faturalar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Kaydet · 400,00 ₺'));
+    await tester.tap(find.byTooltip('Kaydet'));
     await tester.pumpAndSettle();
 
     expect(repo.created.single.toJson()['category'], 'BILLS');
@@ -179,5 +179,55 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('yaklaşık'), findsNothing);
+  });
+
+  testWidgets('özet: önümüzdeki 12 ay, kendi payım ve ay seçimi', (tester) async {
+    Map<String, dynamic> side(int month, {int? later, int? error}) => {
+      'available': true,
+      'months_until_available': 0,
+      'months': [
+        for (var m = 1; m <= 12; m++)
+          {'month': '2027-${'$m'.padLeft(2, '0')}', 'kurus': month + m * 100},
+      ],
+      'next_12_kurus': month * 12 + 7800,
+      'following_12_kurus': later,
+      'last_12_kurus': 1000000,
+      'backtest_error_percent': error,
+    };
+    final repo = FakeSummaryRepository(
+      {'2026-12': const {}},
+      months: MonthsForecast.fromJson({
+        'history_months': 12,
+        'me': side(100000),
+        'group': side(300000, later: 3900000, error: 8),
+        'members_without_forecast': 1,
+      }),
+    );
+    await _openGroup(tester, testApp(token: 'tok', summary: repo));
+    await tester.tap(find.text('Özet'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('yaklaşık 36.078 ₺'), findsOneWidget);
+    expect(find.text('Geçen 12 ay: 10.000 ₺'), findsOneWidget);
+    expect(find.text('Ondan sonraki 12 ay: kabaca 39.000 ₺'), findsOneWidget);
+    expect(find.textContaining('%8 yanılırdı'), findsOneWidget);
+    expect(find.text('Ocak 2027: yaklaşık 3.001 ₺'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tahmin-2027-06')));
+    await tester.pumpAndSettle();
+    expect(find.text('Haziran 2027: yaklaşık 3.006 ₺'), findsOneWidget);
+    expect(repo.requested, [null]); // geçmiş ayların seçimi değişmedi
+
+    await tester.tap(find.text('Benim payım'));
+    await tester.pumpAndSettle();
+    expect(find.text('Haziran 2027: yaklaşık 1.006 ₺'), findsOneWidget);
+    expect(find.textContaining('Ondan sonraki'), findsNothing);
+    expect(find.textContaining('yanılırdı'), findsNothing);
+  });
+
+  testWidgets('özet: bir yıllık geçmiş yoksa kaç ay kaldığı yazar', (tester) async {
+    await _openGroup(tester, testApp(token: 'tok'));
+    await tester.tap(find.text('Özet'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('12 aylık harcama geçmişi gerekiyor; 12 ay sonra'), findsOneWidget);
   });
 }

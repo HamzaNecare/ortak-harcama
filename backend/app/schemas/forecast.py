@@ -27,3 +27,27 @@ class WeekForecast(BaseModel):
     history_weeks: int
     me: MyWeekForecast
     group: GroupWeekForecast
+
+
+class MonthAmount(BaseModel):
+    month: str  # "2027-01"
+    kurus: int
+
+
+class LongForecast(BaseModel):
+    available: bool
+    months_until_available: int  # 0: tahmin var
+    months: list[MonthAmount]  # gelecek aydan başlayarak 12 ay, düzenli giderler dahil
+    next_12_kurus: int | None
+    following_12_kurus: int | None  # ondan sonraki 12 ay; yalnızca 24 aylık geçmiş varsa
+    last_12_kurus: int  # karşılaştırma: son 12 tamamlanmış ay
+    # Aynı yöntem bir yıl önce kullanılsaydı yıllık toplamda ne kadar yanılırdı
+    backtest_error_percent: int | None
+
+
+class MonthsForecast(BaseModel):
+    history_months: int
+    me: LongForecast
+    group: LongForecast
+    # Bu üyelerin yalnızca düzenli giderleri gruba girer
+    members_without_forecast: int

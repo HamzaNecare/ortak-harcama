@@ -68,7 +68,7 @@ Burdur Mehmet Akif Ersoy Üniversitesi, Bucak Bilgisayar ve Bilişim Fakültesi,
 
 Danışman: Dr. Öğr. Üyesi Mehmet Ümit AK — [DOLDURULACAK: ay, yıl, sayfa sayısı]
 
-Bu çalışmada arkadaş gruplarının, ev arkadaşlarının ve birlikte seyahat eden kişilerin ortak harcamalarını tek bir akışta yönetebildiği bir mobil uygulama geliştirilmiştir. Uygulama, Türkçe yazar kasa fişini telefon kamerasıyla okuyup düzenlenebilir bir harcama taslağına dönüştürmekte, harcamayı eşit, oransal ya da ürün bazında bölüşmekte, grup içi borçları en az sayıda transferle kapatacak biçimde sadeleştirmekte ve borcun mükerrer ödemeye karşı korunan simüle bir ödeme akışıyla kapatılmasını sağlamaktadır. Mobil uygulama Flutter, sunucu FastAPI ve PostgreSQL ile geliştirilmiştir. Fiş önce cihaz üzerinde Google ML Kit ve kural tabanlı bir ayrıştırıcıyla okunmakta, okunan kalemler fiş toplamını tutmadığında kullanıcının onayıyla bir yapay zekâ modeline başvurulmaktadır. Para tutarları kuruş cinsinden tamsayı olarak tutulmuş, artan kuruşlar en büyük kalan yöntemiyle dağıtılmıştır. Ayrıca her kullanıcının haftalık harcama payı, kendi geçmişinden Elastic Net regresyonuyla tahmin edilmektedir.
+Bu çalışmada arkadaş gruplarının, ev arkadaşlarının ve birlikte seyahat eden kişilerin ortak harcamalarını tek bir akışta yönetebildiği bir mobil uygulama geliştirilmiştir. Uygulama, Türkçe yazar kasa fişini telefon kamerasıyla okuyup düzenlenebilir bir harcama taslağına dönüştürmekte, harcamayı eşit, oransal ya da ürün bazında bölüşmekte, grup içi borçları en az sayıda transferle kapatacak biçimde sadeleştirmekte ve borcun mükerrer ödemeye karşı korunan simüle bir ödeme akışıyla kapatılmasını sağlamaktadır. Mobil uygulama Flutter, sunucu FastAPI ve PostgreSQL ile geliştirilmiştir. Fiş önce cihaz üzerinde Google ML Kit ve kural tabanlı bir ayrıştırıcıyla okunmakta, okunan kalemler fiş toplamını tutmadığında kullanıcının onayıyla bir yapay zekâ modeline başvurulmaktadır. Para tutarları kuruş cinsinden tamsayı olarak tutulmuş, artan kuruşlar en büyük kalan yöntemiyle dağıtılmıştır. Ayrıca her kullanıcının haftalık harcama payı, kendi geçmişinden Elastic Net regresyonuyla, önümüzdeki 12 aydaki payı ise doğrusal eğilimle tahmin edilmektedir.
 
 Bölüşme motoru 3.000 rastgele senaryoyla sınanmış ve tamamında payların toplamı bölüşülen tutara eşit çıkmıştır. Borç sadeleştirme algoritması 2.800 rastgele senaryoda bütün bakiyeleri kapatmıştır. Aynı ödeme için eşzamanlı gönderilen 20 istekte tek bir ödeme kaydı oluşmuştur. Açık bir veri setinden seçilen ve geliştirme sırasında kullanılmayan 100 gerçek Türkçe fişte, telefonda çalışan okuma fiş toplamlarının %73'ünü, ürün satırlarının %49,1'ini doğru okumuştur; bu değerler %90 ve %75 hedeflerinin altındadır. Sunucuda çalışan açık bir görüntü-dil modeli aynı fişlerde toplamların %99'unu, satırların %81,7'sini; uygulamadaki gibi yalnızca telefonun doğrulayamadığı fişler modele gönderildiğinde ise birleşik akış %97'sini ve %76,1'ini doğru okumuştur. Açık bir veri setinde regresyon modelleri, gelecek haftanın harcamasını son 8 haftanın ortalamasından yaklaşık %22 daha az hatayla tahmin etmiştir. [DOLDURULACAK: kullanılabilirlik testinde ortalama görev süresi ve SUS puanı]
 
@@ -508,6 +508,10 @@ Veri hem kişiye hem zamana göre ayrılmıştır. Modeller, rastgele seçilen m
 
 Uygulamada kullanılan model bilgisayarda bir kez eğitilmekte, sunucuya yalnızca katsayıları konmaktadır. Sunucuda ek bir kütüphane gerekmemekte ve kullanıcı verisi dışarı gönderilmemektedir. Bir kişinin bu haftaki tahmini; değişken harcamasının tahmini ile o hafta günü gelen düzenli giderlerdeki payının toplamıdır. Düzenli giderlerin (Bölüm 3.7.1) tutarı ve günü bilindiğinden bunlar tahmin edilmemekte, geçmişteki tutarları da modele verilmemektedir. Hafta içinde tahmin aşılmışsa şimdiye kadar harcanan tutar gösterilmektedir. Gruptaki ilk harcaması 8 haftadan yeni olan kişiye tahmin verilmemektedir. Herkes yalnızca kendi payının ve grubun toplamının tahminini görmektedir.
 
+**Önümüzdeki ayların tahmini.** Uygulama, gelecek aydan başlayarak 12 ayın tahminini de vermektedir. Bunun için kişinin son 12 tamamlanmış ayındaki değişken harcamasına en küçük karelerle bir doğru uydurulmakta, tahmin bu ayların ortalamasına eğimin %40'ı eklenerek ileri uzatılmaktadır. Düzenli giderler burada da tahmin edilmemekte, bilinen tutarlarıyla eklenmektedir. Geçmişi 12 aydan kısa olan kişiye tahmin verilmemektedir. Geçmişi 24 ayı bulan kişiye ondan sonraki 12 ayın kaba toplamı ile aynı hesabın bir yıl önce yapılması durumunda yıllık toplamda ne kadar yanılacağı da gösterilmektedir.
+
+Yöntem aynı veri setinde seçilmiştir. İlk 12 ay geçmiş, sonraki 12 ay hedef alınmış; ilk ayda alışverişi olan 943 müşterinin rastgele seçilen 471'inde ayarlar belirlenmiş, kalan 472'sinde hata ölçülmüştür. Veri 24 ay olduğundan tek bir başlangıç noktası vardır ve ikinci yılın tahmini ölçülememiştir.
+
 ## 3.9. Güvenlik ve Kişisel Verilerin Korunması
 
 Güvenlik denetimi OWASP API Security Top 10 (OWASP Foundation, 2023) listesi ölçüt alınarak yapılmış ve her risk için alınan önlem, varsa onu sınayan otomatik testle eşleştirilmiştir. Öne çıkan önlemler şunlardır:
@@ -561,7 +565,7 @@ SUS = 2{,}5 \left[ \sum_{m \in \lbrace 1,3,5,7,9 \rbrace} (x_m - 1) + \sum_{m \i
 | Yedek fiş okuma | Sunucuda Tesseract ve OpenCV | Sunucuda çalışan açık modelle, kullanıcı onaylı yapay zekâ okuması | Danışmanın yapay zekâ eklenmesi önerisi; web sürümünde de fiş okunabilmesi; fotoğrafın üçüncü tarafa gitmemesi |
 | Anlık bildirim | Firebase Cloud Messaging | [DOLDURULACAK: yapıldı / kapsamdan çıkarıldı] | [DOLDURULACAK] |
 | Ek özellikler | Yer almıyor | Harcama özeti, düzenli harcamalar ve karekodla gruba katılma eklendi | Düzenli giderlerin elle tekrar girilmemesi ve gruba katılmanın kolaylaşması |
-| Harcama tahmini | Yer almıyor | Her kullanıcının haftalık payı regresyonla tahmin edilmektedir | Danışmanın makine öğrenmesi yöntemlerinden birinin kullanılması önerisi |
+| Harcama tahmini | Yer almıyor | Her kullanıcının haftalık payı ve önümüzdeki 12 aydaki payı regresyonla tahmin edilmektedir | Danışmanın makine öğrenmesi yöntemlerinden birinin kullanılması önerisi |
 | iOS | macOS erişimi olursa test | Yerel iOS derlemesi yapılmadı; iPhone'da web sürümü denendi | iOS derlemesi macOS ve Xcode gerektirmektedir |
 
 ---
@@ -570,9 +574,9 @@ SUS = 2{,}5 \left[ \sum_{m \in \lbrace 1,3,5,7,9 \rbrace} (x_m - 1) + \sum_{m \i
 
 ## 4.1. Geliştirilen Uygulama
 
-Uygulamada giriş ve kayıt, grup listesi, grup ayrıntısı, harcama ekleme ve düzenleme, fiş taslağını düzeltme, harcama ayrıntısı, harcama özeti, düzenli harcamalar, davet onayı, borç-alacak, ödeme başlatma ve ödeme durumu ekranları bulunmaktadır. Harcama eklenirken geçmiş bir gün seçilebilir; kayıtlı bir harcamayı yalnızca ekleyen kişi ya da grup kurucusu değiştirebilir. Sunucu 26 uç noktadan oluşan bir REST API sunmaktadır (EK 1).
+Uygulamada giriş ve kayıt, grup listesi, grup ayrıntısı, harcama ekleme ve düzenleme, fiş taslağını düzeltme, harcama ayrıntısı, harcama özeti, düzenli harcamalar, davet onayı, borç-alacak, ödeme başlatma ve ödeme durumu ekranları bulunmaktadır. Harcama eklenirken geçmiş bir gün seçilebilir; kayıtlı bir harcamayı yalnızca ekleyen kişi ya da grup kurucusu değiştirebilir. Sunucu 27 uç noktadan oluşan bir REST API sunmaktadır (EK 1).
 
-Harcama özetinde bir ayın toplamı, kategorilere dağılımı ve son aylardaki gidişi gösterilmekte; kullanıcı grubun toplamı ile kendi payı arasında geçiş yapabilmektedir. Kategori kullanıcı tarafından seçilmekte, özet saklanmayıp her istekte harcama kayıtlarından hesaplanmaktadır. Özet ekranının başında, kullanıcının bu haftaki payının tahmini, şimdiye kadar harcadığı tutar, son haftalardaki ortalaması ve grubun tahmini toplamı gösterilmektedir.
+Harcama özetinde bir ayın toplamı, kategorilere dağılımı ve son aylardaki gidişi gösterilmekte; kullanıcı grubun toplamı ile kendi payı arasında geçiş yapabilmektedir. Kategori kullanıcı tarafından seçilmekte, özet saklanmayıp her istekte harcama kayıtlarından hesaplanmaktadır. Özet ekranının başında, kullanıcının bu haftaki payının tahmini, şimdiye kadar harcadığı tutar, son haftalardaki ortalaması ve grubun tahmini toplamı gösterilmektedir. Ekranın sonunda önümüzdeki 12 ayın tahmini ay ay ve toplam olarak yer almaktadır.
 
 [DOLDURULACAK: ekran görüntüleri — Şekil 4.1 grup ve borç ekranı, Şekil 4.2 fiş taslağı ve toplam kontrolü, Şekil 4.3 simüle ödeme ekranı]
 
@@ -750,17 +754,33 @@ Yılın ayı ve harcama büyüklüğü öznitelikleri modele eklendiğinde aylı
 
 Göreli hataların 1'in üzerinde olması, hatanın kişinin kendi ortalamasından büyük olduğu anlamına gelmektedir. Bunun nedeni veri setindeki müşterilerin çoğunun düzensiz alım yapmasıdır; ev giderleri daha düzenli olduğundan uygulamada hatanın daha küçük olması beklenmektedir. Eğitim kümesindeki çapraz doğrulama hatalarından hesaplanan %80'lik tahmin aralıkları, sınamada gerçek değerlerin aylıkta %74'ünü, haftalıkta %85'ini kapsamıştır. Aralıklar hedeflenen olasılığı tutturamadığından uygulamada aralık yerine "yaklaşık" ifadesi kullanılmıştır.
 
+**Tablo 4.10.** Sonraki 12 ayın tahmini (472 kişi; düzenli: 12 ayın en az 10'unda harcaması olan 56 kişi)
+
+| Yöntem | Aylık göreli hata | 12 ay toplamında göreli hata | Düzenli: aylık | Düzenli: 12 ay |
+|---|---:|---:|---:|---:|
+| Son ayın aynısı | 1,402 | 1,290 | 0,862 | 0,673 |
+| Geçen yılın aynı ayı | 1,161 | 0,659 | 0,686 | 0,357 |
+| Son 12 ayın ortalaması | 1,142 | 0,659 | 0,630 | 0,357 |
+| Son 6 ayın ortalaması | 0,942 | 0,595 | 0,633 | 0,366 |
+| Doğrusal eğilim (tam) | 1,080 | 0,879 | 0,819 | 0,615 |
+| Doğrusal eğilim (payı 0,4) | 0,937 | 0,630 | 0,653 | 0,395 |
+| Elastic Net (genel) | 0,869 | 0,488 | 0,551 | 0,282 |
+
+Eğilimin tamamını ileri uzatmak 12 ayın toplamında hatayı büyütmüş, %40'ını kullanmak son 12 ayın ortalamasına göre aylık hatayı azaltmıştır (farkın %95 güven aralığı [−0,250; −0,154]). Ancak bu kazanç düzensiz harcayan kişilerden gelmektedir: düzenli harcayan 56 kişide düz ortalama biraz daha iyidir ve bu kişilerde yumuşatılmış eğilimin 12 aylık toplamdaki hatası %39,5'tir. Geçen yılın aynı ayını kullanmak hatayı azaltmamış, mevsim payının eklenmesi de belirgin bir katkı sağlamamıştır; bu nedenle uygulama mevsimsellik tahmini yapmamaktadır.
+
+En düşük hatayı bütün kişilerle eğitilen Elastic Net vermiştir. Buna rağmen uygulamada kullanılmamıştır, çünkü model mağaza müşterilerinin zamanla alışverişi bırakmasını öğrenmiştir: her ay aynı tutarı harcayan bir kişiye bile ilk ay için ortalamasının %57'sini tahmin etmektedir. Birlikte yaşayan kişilerin ortak giderleri için böyle bir düşüş beklenmemektedir. Bu seçim ölçüme değil bu gerekçeye dayanmaktadır. Uzun vadeli tahmin bu nedenlerle kesin bir öngörü değil, eğilimin sürmesi durumunda beklenen kaba tutardır.
+
 [DOLDURULACAK: Türkiye'den gönüllü kullanıcıların izinle alınan, anonimleştirilmiş harcama geçmişleriyle aynı karşılaştırma]
 
 ## 4.7. Yazılım Testleri ve Güvenlik
 
-**Tablo 4.10.** Otomatik testlerin özeti
+**Tablo 4.11.** Otomatik testlerin özeti
 
 | Bileşen | Test sayısı | Durum |
 |---|---:|---|
-| Sunucu (PostgreSQL 16) | 231 | Tamamı geçti (yerel bilgisayar, 27 Aralık 2026) |
+| Sunucu (PostgreSQL 16) | 236 | Tamamı geçti (yerel bilgisayar, 28 Aralık 2026) |
 | Fiş ayrıştırıcı | 63 | Tamamı geçti |
-| Mobil uygulama | 80 | Tamamı geçti |
+| Mobil uygulama | 85 | Tamamı geçti |
 
 Sunucu testlerinde yapay zekâ modelinin yerine sahte yanıtlar kullanılmıştır. Düzenli harcamanın 20 eşzamanlı süreçte yalnızca bir kez eklendiği ve aynı harcamayı aynı anda düzenleyen 20 isteğin kalemlerinin birbirine karışmadığı da PostgreSQL üzerinde doğrulanmıştır.
 
@@ -768,7 +788,7 @@ Güvenlik testlerinde; grup üyesi olmayan kullanıcıların grup, harcama, baki
 
 ## 4.8. Kullanılabilirlik Testi Sonuçları
 
-**Tablo 4.11.** Görev süreleri ve SUS puanları
+**Tablo 4.12.** Görev süreleri ve SUS puanları
 
 | Katılımcı | Fiş çekiminden borç kapatmaya süre (sn) | Yardımsız tamamladı mı? | SUS puanı |
 |---|---:|---|---:|
@@ -785,7 +805,7 @@ Güvenlik testlerinde; grup üyesi olmayan kullanıcıların grup, harcama, baki
 - Yapay zekâ ile okuma, ekran kartlı bir bilgisayarın açık olmasını gerektirir ve model bir seferde tek fiş okur; eşzamanlı kullanımda bekleme süresi ölçülmemiştir. Web sürümünde cihazda OCR bulunmadığından yazının yönü bilinmemekte, yan çekilmiş fişlerde doğruluk düşebilmektedir.
 - Fiş veri seti Mart 2025'ten beri herkese açıktır, kullanılan modelin teknik raporu ise Kasım 2025 tarihlidir. Modelin bu fişleri eğitimde görmüş olma olasılığı dışlanamamıştır. Sonuç, daha önce yayımlanmamış fişlerle doğrulanmalıdır.
 - Tutarlılık kontrolü, birbirini dengeleyen iki hatayı ya da tutarı doğru, adı yanlış okunan bir ürünü yakalayamaz. Kullanıcı kontrolü bu nedenle zorunludur.
-- Harcama tahmini modeli bir mağazanın müşteri verisiyle eğitilmiştir; Türkiye'deki ev ve arkadaş grubu harcamalarında doğruluğu ölçülmemiştir. Model yalnızca ortak harcamalardaki payı görmektedir, kişinin toplam harcamasını tahmin etmemektedir.
+- Harcama tahmini modeli bir mağazanın müşteri verisiyle eğitilmiştir; Türkiye'deki ev ve arkadaş grubu harcamalarında doğruluğu ölçülmemiştir. Model yalnızca ortak harcamalardaki payı görmektedir, kişinin toplam harcamasını tahmin etmemektedir. Önümüzdeki 12 ayın tahmini tek bir başlangıç noktasıyla sınanmış, ondan sonraki yılın doğruluğu ise ölçülememiştir; fiyat artışındaki değişim ve beklenmedik giderler öngörülememektedir.
 - Ödeme bir simülasyondur; gerçek bir sağlayıcının gecikme ve hata davranışları sınanmamıştır.
 - İstek sınırı sayaçları sunucu belleğinde tutulmaktadır; birden çok sunucu süreciyle çalışıldığında ortak bir sayaç gereklidir.
 - Oturum anahtarları sunucudan iptal edilememekte, 7 günlük süreleri dolana kadar geçerli kalmaktadır.
@@ -801,7 +821,7 @@ Para hesabının doğruluğu ve ödeme tutarlılığıyla ilgili hedeflere ulaş
 
 Fiş okumada hedeflere, cihazdaki okuma ile sunucudaki yapay zekânın birlikte kullanılmasıyla ulaşılmıştır. Açık bir veri setinden seçilen ve geliştirme sırasında hiç bakılmamış 100 gerçek Türkçe fişte, cihaz üzerindeki okuma fiş toplamlarının %73'ünü (hedef %90), ürün satırlarının %49,1'ini (hedef %75) doğru okumuştur. Yan çekilmiş fotoğrafları döndürmek ve gerçek fişlerde sık görülen OCR hataları için kurallar eklemek, toplam doğruluğunu %37'den %73'e çıkarmıştır. Toplam kontrolü güvenilir bir uyarı işlevi görmüştür: tutarlı bulunan fişlerin %95,7'sinde toplam doğrudur. Aynı fişlerde, sunucuda çalışan 4 milyar parametreli açık bir model toplamların %99'unu ve satırların %81,7'sini doğru okumuştur. Yalnızca telefonun doğrulayamadığı 54 fişin modele gönderildiği birleşik akışta bu oranlar %97 ve %76,1'dir. Bu başarımda belirleyici olan, modelden yalnızca yazılanı aktarmasının istenmesi ve bütün hesabın kurallara bırakılmasıdır. Satırların yaklaşık dörtte biri hâlâ en az bir alanda hatalı olduğundan sonuç kullanıcıya bir taslak olarak sunulmakta, son karar kullanıcıya bırakılmaktadır.
 
-Harcama tahmininde, danışmanın önerdiği regresyon yöntemlerinden üçü açık bir veri setinde basit yöntemlerle karşılaştırılmıştır. Regresyon, haftalık tahminde hatayı yaklaşık %22 azaltmış; aylık tahminde ise son 3 ayın ortalamasından ancak küçük bir farkla iyi sonuç vermiştir. Uygulamada Elastic Net'in katsayıları kullanılmaktadır.
+Harcama tahmininde, danışmanın önerdiği regresyon yöntemlerinden üçü açık bir veri setinde basit yöntemlerle karşılaştırılmıştır. Regresyon, haftalık tahminde hatayı yaklaşık %22 azaltmış; aylık tahminde ise son 3 ayın ortalamasından ancak küçük bir farkla iyi sonuç vermiştir. Uygulamada haftalık tahmin için Elastic Net'in katsayıları kullanılmaktadır. Önümüzdeki 12 ay için yumuşatılmış doğrusal eğilim kullanılmış, bu uzaklıkta hatanın yüksek kaldığı görülmüştür.
 
 [DOLDURULACAK: kullanılabilirlik testinin sonucu]
 
@@ -914,6 +934,7 @@ Zou, H., Hastie, T., 2005. Regularization and variable selection via the elastic
 | DELETE | `/groups/{id}/expenses/{eid}` | Harcama silme (ekleyen kişi ya da grup kurucusu) |
 | GET | `/groups/{id}/summary` | Aylık ve kategoriye göre harcama özeti |
 | GET | `/groups/{id}/forecast` | Bu haftanın tahmini: kendi payım ve grubun toplamı |
+| GET | `/groups/{id}/forecast/months` | Önümüzdeki 12 ayın (24 aylık geçmiş varsa sonraki 12 ayın da) tahmini |
 | POST | `/groups/{id}/recurring` | Düzenli harcama ekleme |
 | GET | `/groups/{id}/recurring` | Düzenli harcama listesi |
 | DELETE | `/groups/{id}/recurring/{rid}` | Düzenli harcamayı durdurma (ekleyen kişi ya da grup kurucusu) |
@@ -963,6 +984,7 @@ Zou, H., Hastie, T., 2005. Regularization and variable selection via the elastic
 | 4.4 | Tablo 4.6 | `simplify()` süresi, her *n* için 30 rastgele örnek, 14 Aralık 2026 |
 | 4.5 | 13 + 4 test, 20 istek | `backend/tests/test_payments.py`, `test_payments_concurrency.py` |
 | 3.8, 4.6 | Veri seti, Tablo 4.8, 4.9, güven aralıkları, kapsama | `eval/forecast/forecast_eval.py`; `eval/results/forecast-week.json`, `forecast-month.json` (15 Aralık 2026) |
+| 3.8, 4.6 | Sonraki 12 ay, Tablo 4.10 | `eval/forecast/longterm_eval.py`; `eval/results/forecast-longterm.json` (28 Aralık 2026) |
 | 4.6 | 1,616 (ay ve büyüklük öznitelikleriyle) | Aynı betiğin öznitelikler çıkarılmadan önceki çalıştırması, 15 Aralık 2026 |
 | 4.6 | 0,50 + 0,50 × oran | `backend/app/forecast/weekly_model.json` |
 | 4.7 | 86 test | GitHub Actions, `6f5b5ab` sürümü, 7 Aralık 2026 |

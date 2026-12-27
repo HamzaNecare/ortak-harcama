@@ -220,7 +220,7 @@ class FakeBalancesRepository implements BalancesRepository {
 
 /// Aya göre hazır özet döndürür; istenen ayları kaydeder.
 class FakeSummaryRepository implements SummaryRepository {
-  FakeSummaryRepository(this.byMonth, {this.current = '2026-12', this.week});
+  FakeSummaryRepository(this.byMonth, {this.current = '2026-12', this.week, this.months});
 
   final Map<String, Map<ExpenseCategory, Amounts>> byMonth;
   final String current;
@@ -228,6 +228,27 @@ class FakeSummaryRepository implements SummaryRepository {
 
   /// Boşsa geçmişi yetmeyen yeni bir grubun haftası döner.
   final WeekForecast? week;
+  final MonthsForecast? months;
+
+  static const _noLong = LongForecast(
+    available: false,
+    monthsUntilAvailable: 12,
+    months: {},
+    next12Kurus: null,
+    following12Kurus: null,
+    last12Kurus: 0,
+    backtestErrorPercent: null,
+  );
+
+  @override
+  Future<MonthsForecast> monthsForecast(String groupId) async =>
+      months ??
+      const MonthsForecast(
+        historyMonths: 12,
+        me: _noLong,
+        group: _noLong,
+        membersWithoutForecast: 3,
+      );
 
   @override
   Future<WeekForecast> forecast(String groupId) async =>
