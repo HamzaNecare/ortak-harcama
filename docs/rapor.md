@@ -760,7 +760,7 @@ Göreli hataların 1'in üzerinde olması, hatanın kişinin kendi ortalamasınd
 |---|---:|---|
 | Sunucu (PostgreSQL 16) | 231 | Tamamı geçti (yerel bilgisayar, 27 Aralık 2026) |
 | Fiş ayrıştırıcı | 63 | Tamamı geçti |
-| Mobil uygulama | 79 | Tamamı geçti |
+| Mobil uygulama | 80 | Tamamı geçti |
 
 Sunucu testlerinde yapay zekâ modelinin yerine sahte yanıtlar kullanılmıştır. Düzenli harcamanın 20 eşzamanlı süreçte yalnızca bir kez eklendiği ve aynı harcamayı aynı anda düzenleyen 20 isteğin kalemlerinin birbirine karışmadığı da PostgreSQL üzerinde doğrulanmıştır.
 

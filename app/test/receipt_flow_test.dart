@@ -228,6 +228,15 @@ void scanTests() {
     expect(find.text('Fişte kalem bulunamadı'), findsOneWidget);
   });
 
+  testWidgets('açılamayan fotoğraf (ör. silinmiş) sessiz kalmaz', (tester) async {
+    final ocr = FakeReceiptOcr('');
+    await _openScanner(tester, ocr, picked: brokenImage);
+    await tester.tap(find.text('Galeriden seç'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bu fotoğraf açılamadı. Başka bir fotoğraf seç.'), findsOneWidget);
+    expect(ocr.recognized, isEmpty);
+  });
+
   testWidgets('OCR hata verirse kullanıcıya bildirilir', (tester) async {
     await _openScanner(tester, FakeReceiptOcr('x', fail: true));
     await tester.tap(find.text('Kamerayla tara'));

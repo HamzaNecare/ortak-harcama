@@ -122,13 +122,32 @@ Future<T> _withProgress<T>(BuildContext context, String message, Future<T> Funct
 void _showMessage(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
+/// Seçilen fotoğrafın yolu; vazgeçilirse ya da fotoğraf alınamazsa (mesaj gösterilir) `null`.
+Future<String?> _pickImage(BuildContext context, WidgetRef ref, ImageSource source) async {
+  try {
+    return await ref.read(pickReceiptImageProvider)(source);
+  } catch (e) {
+    // Ör. galeride hâlâ görünen ama silinmiş fotoğraf ya da verilmeyen kamera izni
+    debugPrint('Fotoğraf alınamadı: $e');
+    if (context.mounted) {
+      _showMessage(
+        context,
+        source == ImageSource.camera
+            ? 'Kamera açılamadı. Kamera iznini kontrol et.'
+            : 'Bu fotoğraf açılamadı. Başka bir fotoğraf seç.',
+      );
+    }
+    return null;
+  }
+}
+
 Future<ParsedReceipt?> _scan(
   BuildContext context,
   WidgetRef ref,
   ReceiptOcr? ocr,
   ImageSource source,
 ) async {
-  final path = await ref.read(pickReceiptImageProvider)(source);
+  final path = await _pickImage(context, ref, source);
   if (path == null || !context.mounted) return null;
   // Genellikle pencere açıkken öğrenilmiştir; sunucu yavaşsa cihazdaki okuma bekletilmez
   final ai = await ref

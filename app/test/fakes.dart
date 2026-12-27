@@ -486,7 +486,10 @@ Widget testApp({
       paymentPollIntervalProvider.overrideWithValue(null),
       // Testlerde gerçek ML Kit yok; varsayılan olarak OCR kapalı (web gibi)
       receiptOcrProvider.overrideWithValue(ocr),
-      pickReceiptImageProvider.overrideWithValue((_) async => pickedImage),
+      pickReceiptImageProvider.overrideWithValue((_) async {
+        if (pickedImage == brokenImage) throw Exception('no_valid_image_uri');
+        return pickedImage;
+      }),
       aiReceiptRepositoryProvider.overrideWithValue(ai ?? FakeAiReceipts(by: AiProvider.none)),
       readReceiptImageProvider.overrideWithValue((_) async => fakePhoto),
       backendHealthProvider.overrideWith(
@@ -496,3 +499,6 @@ Widget testApp({
     child: const OrtakHarcamaApp(),
   );
 }
+
+/// `pickedImage` olarak verilirse fotoğraf seçimi hata verir (ör. silinmiş fotoğraf).
+const brokenImage = '!bozuk';
