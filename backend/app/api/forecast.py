@@ -9,8 +9,8 @@ Tahmin = değişken harcamanın tahmini + bu haftaki düzenli giderler.
 - Kişinin gruptaki ilk harcaması 8 haftadan yeniyse tahmin verilmez: model en az 8 haftalık
   geçmişle eğitildi.
 
-Aylık tahmin (`/forecast/months`) aynı ayrımı yapar: değişken harcama son 12 tamamlanmış ayın
-eğilimiyle (app/forecast/longterm.py), düzenli giderler ise günleri sayılarak hesaplanır.
+Aylık tahmin (`/forecast/months`) aynı ayrımı yapar: değişken harcama son 12 tamamlanmış aydan
+Linear Regression ile (app/forecast/longterm.py), düzenli giderler ise günleri sayılarak hesaplanır.
 
 Herkes yalnızca kendi tahminini ve grubun toplamını görür. Tahmin saklanmaz, her istekte
 hesaplanır.
@@ -219,7 +219,8 @@ def get_months_forecast(group_id: uuid.UUID, user: CurrentUser, db: DbSession) -
     # Geçmişi yetmeyen kişinin yalnızca düzenli giderleri bilinir
     ready = [uid for uid in members if first_month.get(uid, 2 * WINDOW) <= WINDOW]
     two_years = [uid for uid in ready if first_month[uid] <= 0]
-    predicted = {uid: predict_months(variable[uid][WINDOW:], len(future)) for uid in ready}
+    # Geçmiş geçen ayla biter: ilk tahmin bu aydır, gösterilenler gelecek aydan başlar
+    predicted = {uid: predict_months(variable[uid][WINDOW:], len(future) + 1)[1:] for uid in ready}
 
     def view(uids: list[uuid.UUID]) -> LongForecast:
         """Bir kişinin ya da bütün grubun tahmini."""

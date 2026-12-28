@@ -282,8 +282,9 @@ class _MonthsForecastSectionState extends ConsumerState<_MonthsForecastSection> 
         ),
       const SizedBox(height: 8),
       Text(
-        'Son ${all.historyMonths} ayın eğiliminden (doğrusal regresyon) hesaplanır, düzenli '
-        'giderler dahildir. Uzak aylar daha belirsizdir; beklenmedik masraflar bilinemez.',
+        'Son ${all.historyMonths} aydan regresyonla (Linear Regression) tahmin edilir: son aylar ve '
+        'geçen yılın aynı ayı hesaba katılır, düzenli giderler dahildir. Uzak aylar daha '
+        'belirsizdir.',
         style: small,
       ),
     ];

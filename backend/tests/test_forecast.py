@@ -6,6 +6,7 @@ import pytest
 
 from app.api import forecast as forecast_api
 from app.api import recurring as recurring_api
+from app.forecast.longterm import MODEL_FILE as MONTHS_FILE
 from app.forecast.longterm import predict_months
 from app.forecast.model import MODEL_FILE, features, weekly_model
 from app.models import Expense
@@ -229,14 +230,21 @@ def _month(back: int) -> date:
     return date(n // 12, n % 12 + 1, 10)
 
 
-def test_months_of_steady_and_rising_spending():
-    assert predict_months([1000] * 12, 24) == [1000] * 24
-    rising = predict_months([100 * i for i in range(1, 13)], 12)
-    # Ortalama 650, eğim 100: ilk ay 650 + 0,4·100·6,5
-    assert rising[0] == pytest.approx(910)
-    assert rising[-1] == pytest.approx(910 + 11 * 40)
-    falling = predict_months([100 * i for i in range(12, 0, -1)], 24)
-    assert min(falling) == 0  # eksiye düşmez
+def test_months_model_matches_training_script():
+    data = json.loads(MONTHS_FILE.read_text(encoding="utf-8"))
+    for e in data["examples"]:
+        assert predict_months(e["history"], 12) == pytest.approx(e["next_12"], abs=0.01)
+
+
+def test_months_follow_last_years_season():
+    steady = predict_months([1000] * 12, 24)
+    assert max(steady) - min(steady) < 50 and 900 < min(steady) < 1100
+    # Geçen yazı pahalı geçen kişinin gelecek yazı da öne çıkar, ama aynen tekrarlanmaz
+    summer = predict_months([1000] * 8 + [3000] + [1000] * 3, 13)
+    assert max(summer) == summer[8]
+    assert summer[0] < summer[8] < 3000
+    assert min(predict_months([0, 0, 0, 0, 0, 9000] + [0] * 6, 24)) == 0  # eksiye düşmez
+    assert predict_months([0] * 12, 3) == [0, 0, 0]
     with pytest.raises(ValueError):
         predict_months([1000] * 11, 12)
 
@@ -264,10 +272,15 @@ def test_two_years_of_history(trio, db):
     me = f["me"]
     assert [m["month"] for m in me["months"]][:2] == ["2027-01", "2027-02"]
     assert len(me["months"]) == 12 and me["months"][-1]["month"] == "2027-12"
-    assert {m["kurus"] for m in me["months"]} == {15000}
-    assert me["next_12_kurus"] == me["following_12_kurus"] == me["last_12_kurus"] == 180000
-    assert me["backtest_error_percent"] == 33  # 120.000 beklenirdi, 180.000 oldu
-    assert f["group"]["next_12_kurus"] == 360000
+    # Geçmiş kasımda biter: ilk tahmin aralık (bu ay), gösterilen ilk ay ocaktır
+    expected = [_lira(v) for v in predict_months([15000] * 12, 25)[1:]]
+    assert [m["kurus"] for m in me["months"]] == expected[:12]
+    assert me["next_12_kurus"] == sum(expected[:12])
+    assert me["following_12_kurus"] == sum(expected[12:])
+    assert me["last_12_kurus"] == 180000
+    guess = sum(predict_months([10000] * 12, 12))  # geçen yıl bu beklenirdi, 180.000 oldu
+    assert me["backtest_error_percent"] == round((180000 - guess) / 180000 * 100)
+    assert f["group"]["next_12_kurus"] == pytest.approx(2 * me["next_12_kurus"], abs=1200)
     assert f["members_without_forecast"] == 1  # Ece
 
 
@@ -283,8 +296,9 @@ def test_months_include_recurring_from_its_first_day(trio, db):
     )
     assert r.status_code == 201, r.text
     f = _months(trio)
-    assert {m["kurus"] for m in f["me"]["months"]} == {10000 + 30000}
-    assert {m["kurus"] for m in f["group"]["months"]} == {20000 + 90000}
+    usual = predict_months([10000] * 12, 13)[1:]
+    assert [m["kurus"] for m in f["me"]["months"]] == [_lira(v + 30000) for v in usual]
+    assert [m["kurus"] for m in f["group"]["months"]] == [_lira(2 * v + 90000) for v in usual]
     ece = _months(trio, "ece")["me"]
     assert ece["available"] is False and ece["months"] == []
 
